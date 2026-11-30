@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Phantom</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="bg-waves" class="bg-wave" aria-hidden="true"></canvas>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="mark" aria-hidden="true"></span>
+        <span>Phantom</span>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-item active" data-view="play">Play</button>
+        <button class="nav-item" data-view="worlds">Worlds</button>
+        <button class="nav-item" data-view="servers">Servers</button>
+        <button class="nav-item" data-view="skins">Skins</button>
+      </nav>
+
+      <div class="account">
+        <p id="account-name" class="account-name">Checking sign-in...</p>
+        <button id="signin" class="ghost wide" hidden>Sign in with Microsoft</button>
+        <button id="signout" class="link" hidden>Sign out</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <section id="view-play" class="view active">
+        <header class="hero">
+          <div>
+            <p class="eyebrow">Minecraft 1.21.1</p>
+            <h1>Phantom</h1>
+            <p class="muted">Fabric · Phantom client</p>
+          </div>
+          <canvas id="waves" class="wave" aria-hidden="true"></canvas>
+        </header>
+
+        <div class="play-row">
+          <button id="play" class="primary" disabled>Play</button>
+          <div class="offline">
+            <input id="offline-name" type="text" maxlength="16" placeholder="Offline name" autocomplete="off">
+            <button id="play-offline" class="ghost">Play offline</button>
+          </div>
+        </div>
+        <p class="note">Joining servers needs a signed-in Microsoft account. Offline play works in singleplayer only.</p>
+      </section>
+
+      <section id="view-worlds" class="view">
+        <h2>Singleplayer worlds</h2>
+        <ul id="world-list" class="list"></ul>
+        <p id="world-empty" class="empty" hidden>No worlds yet. Create one in the game and it will appear here.</p>
+      </section>
+
+      <section id="view-servers" class="view">
+        <h2>Servers</h2>
+        <form id="server-form" class="server-form">
+          <input id="server-name" type="text" maxlength="40" placeholder="Name" autocomplete="off">
+          <input id="server-address" type="text" maxlength="100" placeholder="play.example.net" autocomplete="off">
+          <button class="ghost" type="submit">Add server</button>
+        </form>
+        <ul id="server-list" class="list"></ul>
+        <p id="server-empty" class="empty" hidden>No servers added yet.</p>
+      </section>
+
+      <section id="view-skins" class="view">
+        <h2>Skin</h2>
+        <div class="skin-row">
+          <div class="skin-preview">
+            <img id="skin-img" alt="Skin preview" hidden>
+            <p id="skin-empty" class="empty">Choose a PNG skin to preview it.</p>
+          </div>
+          <div class="skin-controls">
+            <label class="field">
+              <span>Skin file</span>
+              <input id="skin-file" type="file" accept="image/png">
+            </label>
+            <label class="field">
+              <span>Arm style</span>
+              <select id="skin-variant">
+                <option value="classic">Classic (wide arms)</option>
+                <option value="slim">Slim (narrow arms)</option>
+              </select>
+            </label>
+            <button id="apply-skin" class="primary" disabled>Apply skin</button>
+            <p class="note">Applying needs a signed-in account and Mojang approval.</p>
+          </div>
+        </div>
+      </section>
+
+      <footer id="status" class="status"></footer>
+    </main>
+  </div>
+  <script src="waves.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

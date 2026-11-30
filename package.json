@@ -1,0 +1,59 @@
+{
+  "name": "phantom-launcher",
+  "version": "0.1.0",
+  "description": "Phantom launcher for Minecraft with Fabric and the Phantom client mod",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win"
+  },
+  "build": {
+    "appId": "dev.phantom.launcher",
+    "productName": "Phantom",
+    "files": [
+      "**/*",
+      "!mods/**",
+      "!*.zip",
+      "!dist/**",
+      "!renderer.js",
+      "!styles.css",
+      "!ui/*.{html,js,css}",
+      "!ui/v2/waves.js",
+      "!tests/**"
+    ],
+    "extraResources": [
+      {
+        "from": "mods",
+        "to": "mods",
+        "filter": [
+          "*/phantom*.jar"
+        ]
+      }
+    ],
+    "win": {
+      "icon": "icon.ico",
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "signAndEditExecutable": true
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Phantom",
+      "installerIcon": "icon.ico",
+      "uninstallerIcon": "icon.ico"
+    }
+  },
+  "dependencies": {
+    "minecraft-launcher-core": "^3.17.0",
+    "adm-zip": "^0.4.16"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^25.0.0"
+  }
+}

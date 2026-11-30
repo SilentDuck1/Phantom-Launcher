@@ -1,0 +1,54 @@
+// Launcher settings, saved in the launcher's own folder as settings.json.
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { app } = require('electron');
+
+const file = () => path.join(app.getPath('userData'), 'settings.json');
+
+// Window sizes the game can open at. "fullscreen" opens it fullscreen.
+const WINDOW_SIZES = ['1280x720', '1600x900', '1920x1080', 'fullscreen'];
+
+const DEFAULTS = {
+  memoryMb: 0, // 0 = automatic (a quarter of the PC's memory, 2 to 4 GB)
+  window: '1280x720',
+  showRecap: true,
+};
+
+// Memory choices: 2 GB up to the PC's memory minus 2 GB for Windows, at most 16 GB.
+function memoryChoices() {
+  const totalMb = Math.floor(os.totalmem() / 1024 / 1024);
+  const max = Math.min(16384, totalMb - 2048);
+  const list = [];
+  for (let mb = 2048; mb <= max; mb += mb < 8192 ? 1024 : 2048) list.push(mb);
+  return list;
+}
+
+function readSettings() {
+  let saved = {};
+  try {
+    saved = JSON.parse(fs.readFileSync(file(), 'utf8'));
+  } catch {
+    // No settings yet.
+  }
+  return { ...DEFAULTS, ...saved };
+}
+
+function writeSettings(changes) {
+  const next = { ...readSettings() };
+  if ('memoryMb' in changes) {
+    const mb = Number(changes.memoryMb);
+    if (mb !== 0 && !memoryChoices().includes(mb)) throw new Error('That memory size is not available on this PC.');
+    next.memoryMb = mb;
+  }
+  if ('window' in changes) {
+    if (!WINDOW_SIZES.includes(changes.window)) throw new Error('That window size is not available.');
+    next.window = changes.window;
+  }
+  if ('showRecap' in changes) next.showRecap = !!changes.showRecap;
+  fs.mkdirSync(path.dirname(file()), { recursive: true });
+  fs.writeFileSync(file(), JSON.stringify(next, null, 2));
+  return next;
+}
+
+module.exports = { readSettings, writeSettings, memoryChoices, WINDOW_SIZES };
