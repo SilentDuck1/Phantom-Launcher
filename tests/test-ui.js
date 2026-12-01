@@ -10,7 +10,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
-  const app = spawn(exe, [...exeArgs, `--remote-debugging-port=${PORT}`], { cwd: (process.env.LAUNCHER_DIR || require('path').resolve(__dirname, '..')) || process.cwd() });
+  const app = spawn(exe, [...exeArgs, '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion', `--remote-debugging-port=${PORT}`], { cwd: (process.env.LAUNCHER_DIR || require('path').resolve(__dirname, '..')) || process.cwd() });
   let target = null;
   const t0 = Date.now();
   while (!target && Date.now() - t0 < 30000) {
@@ -38,7 +38,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     if (r.result.exceptionDetails) throw new Error('eval failed: ' + JSON.stringify(r.result.exceptionDetails).slice(0, 400));
     return r.result.result.value;
   };
-  const shot = async (name) => fs.writeFileSync(path.join(OUT, name), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
+  const shot = async (name) => fs.writeFileSync(path.join(OUT, name), Buffer.from((await Promise.race([send('Page.captureScreenshot', { format: 'png' }), new Promise((ok) => setTimeout(() => ok({ result: { data: '' } }), 10000))])).result.data, 'base64'));
   await send('Runtime.enable');
   await send('Page.enable');
   for (let i = 0; i < 100; i++) {

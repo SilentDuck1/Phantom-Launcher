@@ -117,9 +117,14 @@
         <div class="page">
           <div class="toolbar">
             <label class="field">
-              <span>Minecraft</span>
+              <span>Setup</span>
               <select id="mod-version"></select>
             </label>
+            <div class="segment" role="tablist" aria-label="What to show">
+              <button class="seg active" data-kind="mod" role="tab">Mods</button>
+              <button class="seg" data-kind="shader" role="tab">Shaders</button>
+              <button class="seg" data-kind="resourcepack" role="tab">Resource packs</button>
+            </div>
             <div class="segment" role="tablist">
               <button class="seg active" data-panel="browse" role="tab">Browse</button>
               <button class="seg" data-panel="installed" role="tab">Installed</button>
@@ -142,6 +147,12 @@
           </div>
 
           <div id="panel-installed" class="panel">
+            <div id="pack-panel" hidden>
+              <p id="pack-note" class="muted pack-note"></p>
+              <div id="pack-list" class="rows"></div>
+              <p id="pack-empty" class="empty" hidden>Nothing installed yet. Find some in Browse.</p>
+            </div>
+            <div id="mod-panel">
             <div class="profile-bar glass">
               <label class="field">
                 <span>Mod profile</span>
@@ -156,6 +167,7 @@
             <div id="mod-drop" class="drop">Drop .jar files here to add them</div>
             <div id="mod-list" class="rows"></div>
             <p id="mod-empty" class="empty" hidden>No mods added yet.</p>
+            </div>
           </div>
         </div>
       </section>
@@ -242,11 +254,68 @@
               <span><b>Game window</b><small>The size Minecraft opens at.</small></span>
               <select id="set-window"></select>
             </label>
+            <div class="setting">
+              <span><b>Graphics for this PC</b><small id="tune-plan">Checking your graphics card...</small></span>
+              <span class="tune-controls">
+                <select id="tune-setup" aria-label="Setup to tune"></select>
+                <button id="tune-btn" class="ghost" type="button">Tune</button>
+              </span>
+            </div>
             <label class="setting">
               <span><b>Session recap</b><small>Show playtime, blocks mined and screenshots after you close the game.</small></span>
               <span class="switch"><input id="set-recap" type="checkbox" aria-label="Show a session recap"></span>
             </label>
+            <label class="setting">
+              <span><b>Hide in the tray while playing</b><small>The launcher steps out of the way and comes back when the game closes.</small></span>
+              <span class="switch"><input id="set-tray" type="checkbox" aria-label="Hide in the tray while playing"></span>
+            </label>
+            <label class="setting">
+              <span><b>Discord status</b><small>Shows "Playing Minecraft" on your Discord profile. Create an application at discord.com/developers (its name is what Discord shows, like Phantom), then paste its Application ID here. Leave empty to turn this off.</small></span>
+              <input id="set-discord" type="text" inputmode="numeric" maxlength="20" placeholder="Application ID" aria-label="Discord application ID">
+            </label>
+            <label class="setting">
+              <span><b>World and server names on Discord</b><small>Off shows only "Singleplayer" or "Multiplayer".</small></span>
+              <span class="switch"><input id="set-discord-place" type="checkbox" aria-label="Show world and server names on Discord"></span>
+            </label>
             <p class="note">Changes apply the next time you press Play.</p>
+          </div>
+
+          <div class="settings glass">
+            <h3>Game HUD</h3>
+            <p class="muted">What the Phantom mod shows on screen while you play. Changes reach a running game within 2 seconds. F8 hides the whole HUD in game.</p>
+            <div class="hud-layout">
+              <div id="hud-modules" class="hud-modules"></div>
+              <div class="hud-preview" aria-hidden="true">
+                <div class="hud-corner tl" data-corner="top-left"></div>
+                <div class="hud-corner tr" data-corner="top-right"></div>
+                <div class="hud-corner bl" data-corner="bottom-left"></div>
+                <div class="hud-corner br" data-corner="bottom-right"></div>
+              </div>
+            </div>
+            <label class="setting">
+              <span><b>Text color</b><small>Used for HUD text and pressed keys.</small></span>
+              <input id="hud-color" type="color" aria-label="HUD color">
+            </label>
+            <label class="setting">
+              <span><b>Dark backing</b><small>A see-through box behind each module, easier to read on bright ground.</small></span>
+              <span class="switch"><input id="hud-bg" type="checkbox" aria-label="Dark backing behind HUD modules"></span>
+            </label>
+          </div>
+
+          <div class="settings glass">
+            <h3>Setups</h3>
+            <p class="muted">Each setup has its own mods, game settings, shaders and resource packs. Worlds are shared between all of them.</p>
+            <div id="setup-list" class="rows setup-list"></div>
+            <form id="setup-form" class="setup-form">
+              <input id="setup-name" type="text" maxlength="30" placeholder="New setup, like PvP" autocomplete="off" aria-label="Setup name">
+              <select id="setup-version" aria-label="Minecraft version"></select>
+              <button class="primary text-btn" type="submit"><svg viewBox="0 0 24 24"><use href="#i-add"/></svg>Add setup</button>
+            </form>
+            <div class="setup-import">
+              <button id="import-pack" class="ghost" type="button">Import modpack (.mrpack)...</button>
+              <input id="pack-file" type="file" accept=".mrpack" hidden>
+              <span class="muted">Or drop a .mrpack file anywhere on this page.</span>
+            </div>
           </div>
         </div>
       </section>
@@ -266,6 +335,27 @@
       <!-- Recent: worlds and servers you last opened -->
       <section id="view-recent" class="view">
         <div class="page">
+          <div id="stats" class="stats-panel glass" hidden>
+            <div class="stat-tiles">
+              <div class="tile"><b id="st-time">-</b><span>played in Phantom</span></div>
+              <div class="tile"><b id="st-sessions">-</b><span>sessions</span></div>
+              <div class="tile"><b id="st-blocks">-</b><span>blocks mined</span></div>
+              <div class="tile"><b id="st-deaths">-</b><span>deaths</span></div>
+            </div>
+            <div class="stats-row">
+              <figure class="week-chart">
+                <figcaption>Playtime per week</figcaption>
+                <div id="week-bars" class="week-bars" role="img"></div>
+                <div id="week-labels" class="week-labels" aria-hidden="true"></div>
+                <table id="week-table" class="sr-only"></table>
+                <div id="week-tip" class="chart-tip" hidden></div>
+              </figure>
+              <div class="top-places">
+                <p class="figtitle">Most played</p>
+                <ol id="top-places"></ol>
+              </div>
+            </div>
+          </div>
           <div class="toolbar">
             <div class="segment" role="tablist">
               <button class="seg active" data-filter="all" role="tab">All</button>

@@ -1,10 +1,58 @@
-const { app, BrowserWindow, ipcMain, shell, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, Menu, Tray } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const net = require('net');
-const { ensureInstalled, prepare, launchGame, listWorlds, listVersions, listUserMods, addUserMod, setUserModEnabled, installForVersion, checkModUpdates, updateMods, isRunning, instanceDir, newerWorldVersion, MC_VERSION, PHANTOM_VERSIONS } = require('./launcher');
+const { ensureInstalled, prepare, launchGame, listWorlds, listVersions, listUserMods, addUserMod, setUserModEnabled, installForVersion, checkModUpdates, updateMods, isRunning, instanceDir, newerWorldVersion, MC_VERSION, PHANTOM_VERSIONS, isSetup, mcOf, listSetups, setupLabel } = require('./launcher');
 const { getAuthorization, signIn, signOut, offlineAuth, uploadSkin } = require('./auth');
 const features = require('./features');
+
+// Launcher log: %APPDATA%phantom-launcherlogslauncher.log (the previous run is kept as
+// launcher.old.log). Game output isn't copied here; each setup has its own logslatest.log.
+// Requests from the window that fail or take over 5 seconds are written down, so a stuck
+// launcher leaves a trace.
+const logDir = path.join(app.getPath('userData'), 'logs');
+const logFile = path.join(logDir, 'launcher.log');
+try {
+  fs.mkdirSync(logDir, { recursive: true });
+  if (fs.existsSync(logFile)) fs.renameSync(logFile, path.join(logDir, 'launcher.old.log'));
+} catch {
+  // Logging is best effort.
+}
+function writeLog(level, args) {
+  const text = args.map((a) => (a instanceof Error ? a.stack : typeof a === 'string' ? a : JSON.stringify(a))).join(' ');
+  if (text.startsWith('[game]') || text.startsWith('[mclc]')) return;
+  try {
+    fs.appendFileSync(logFile, `${new Date().toISOString()} ${level} ${text}
+`);
+  } catch {
+    // Disk full or folder gone.
+  }
+}
+for (const level of ['log', 'warn', 'error']) {
+  const original = console[level].bind(console);
+  console[level] = (...args) => {
+    original(...args);
+    writeLog(level.toUpperCase(), args);
+  };
+}
+process.on('uncaughtException', (err) => writeLog('FATAL', [err]));
+process.on('unhandledRejection', (err) => writeLog('ERROR', ['Unhandled rejection:', err]));
+const realHandle = ipcMain.handle.bind(ipcMain);
+ipcMain.handle = (channel, handler) => realHandle(channel, async (...args) => {
+  const started = Date.now();
+  try {
+    return await handler(...args);
+  } catch (err) {
+    writeLog('ERROR', [`${channel} failed: ${err && err.message}`]);
+    throw err;
+  } finally {
+    const took = Date.now() - started;
+    if (took > 5000 && !['play', 'prepare', 'signin', 'packs:import', 'mods:update'].includes(channel)) {
+      writeLog('SLOW', [`${channel} took ${took} ms`]);
+    }
+  }
+});
+writeLog('INFO', [`Phantom ${app.getVersion()} started`]);
 
 let win;
 let cachedName = null;
@@ -141,13 +189,22 @@ const BLOCKED_WORDS = ['wurst', 'meteor', 'xray', 'x-ray', 'aristois', 'liquidbo
 const MODRINTH_CATEGORIES = [
   'optimization', 'adventure', 'utility', 'library', 'technology', 'magic', 'decoration',
   'worldgen', 'mobs', 'game-mechanics', 'equipment', 'food', 'storage',
+  // shader styles and resource pack themes
+  'realistic', 'semi-realistic', 'cartoon', 'fantasy', 'vanilla-like', 'simplistic', 'themed', 'combat', '16x', '32x',
 ];
+// What Browse searches: mods, shaders (ones that run on Iris) or resource packs.
+const BROWSE_TYPES = {
+  mod: [['categories:fabric'], ['project_type:mod']],
+  shader: [['categories:iris'], ['project_type:shader']],
+  resourcepack: [['project_type:resourcepack']],
+};
 
 // Browses Modrinth Fabric mods for one version. Returns one page of results plus the total.
-ipcMain.handle('modrinth:search', async (_event, { query, version, category, offset }) => {
-  if (!PHANTOM_VERSIONS.includes(version)) throw new Error('Pick a Minecraft version first.');
+ipcMain.handle('modrinth:search', async (_event, { query, version, category, offset, kind = 'mod' }) => {
+  if (!isSetup(version)) throw new Error('Pick a Minecraft version first.');
+  if (!BROWSE_TYPES[kind]) throw new Error('Unknown type.');
   const q = String(query || '').trim().slice(0, 80);
-  const facets = [[`versions:${version}`], ['categories:fabric'], ['project_type:mod']];
+  const facets = [[`versions:${mcOf(version)}`], ...BROWSE_TYPES[kind]];
   if (category) {
     if (!MODRINTH_CATEGORIES.includes(category)) throw new Error('Unknown category.');
     facets.push([`categories:${category}`]);
@@ -171,15 +228,24 @@ ipcMain.handle('modrinth:search', async (_event, { query, version, category, off
       icon: h.icon_url,
       downloads: h.downloads,
       author: h.author,
+      // A screenshot for shaders and resource packs, where the look is the point.
+      preview: kind !== 'mod' && typeof h.featured_gallery === 'string' && h.featured_gallery.startsWith('https://cdn.modrinth.com/')
+        ? h.featured_gallery : null,
     }));
   return { hits, total: data.total_hits };
 });
 
-ipcMain.handle('modrinth:install', async (_event, { version, slug }) => {
+ipcMain.handle('modrinth:install', async (_event, { version, slug, kind = 'mod' }) => {
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(slug || '')) throw new Error('That mod id is not valid.');
-  await installForVersion(version, slug);
+  if (kind === 'mod') await installForVersion(version, slug);
+  else await packs.installPack(version, slug, kind, (msg) => send('status', msg));
   return slug;
 });
+
+// Shader and resource packs in a setup
+const packs = require('./packs');
+ipcMain.handle('packs:list', (_event, { version, kind }) => packs.listPacks(version, kind));
+ipcMain.handle('packs:set', (_event, { version, kind, name, enabled }) => packs.setPack(version, kind, name, enabled));
 
 // Minecraft's status ping: varint-framed packets, then a JSON reply with name, players, MOTD and icon.
 function varint(value) {
@@ -391,7 +457,7 @@ ipcMain.handle('play', async (_event, opts = {}) => {
   const progress = (msg) => send('status', msg);
   try {
     const version = opts.version || MC_VERSION;
-    if (!/^[0-9.]{3,10}$/.test(version)) throw new Error('That Minecraft version is not valid.');
+    if (!isSetup(version)) throw new Error('That setup no longer exists.');
 
     let auth;
     if (opts.mode === 'offline') {
@@ -403,6 +469,7 @@ ipcMain.handle('play', async (_event, opts = {}) => {
       auth = await getAuthorization();
       if (!auth) throw new Error('Sign in with your Microsoft account first.');
       cachedName = auth.name;
+      if (auth.offlineFallback) progress("No internet: using your last sign-in. Singleplayer works; servers need a connection.");
     }
 
     if (opts.world && !/^[^\\/:*?"<>|]{1,100}$/.test(opts.world)) {
@@ -415,26 +482,27 @@ ipcMain.handle('play', async (_event, opts = {}) => {
     // Joining a server while a Phantom game is open: the open game switches to it, even when
     // "Join with" names the other version (it would otherwise start a second game).
     if (opts.server) {
-      const open = [version, ...PHANTOM_VERSIONS.filter((v) => v !== version)].find((v) => isRunning(v));
+      const open = [version, ...listSetups().map((x) => x.id).filter((v) => v !== version)].find((v) => isRunning(v));
       if (open) {
         if (features.joinInRunningGame(open, opts.server, opts.name || opts.server)) {
-          progress(`Joining ${opts.name || opts.server} in your open Minecraft ${open}...`);
+          progress(`Joining ${opts.name || opts.server} in your open ${setupLabel(open)}...`);
           return;
         }
-        throw new Error(`Minecraft ${open} is still starting. Join once its menu shows, or close it first.`);
+        throw new Error(`${setupLabel(open)} is still starting. Join once its menu shows, or close it first.`);
       }
     }
 
     // A world saved in a newer version can be damaged by an older one, so the launcher asks first.
     if (opts.world && !opts.allowOlder) {
-      const saved = newerWorldVersion(opts.world, version);
+      const saved = newerWorldVersion(opts.world, mcOf(version));
       if (saved) {
-        throw new Error(`${opts.name || opts.world} was saved in Minecraft ${saved}. Opening it in ${version} can damage it.`);
+        throw new Error(`${opts.name || opts.world} was saved in Minecraft ${saved}. Opening it in ${mcOf(version)} can damage it.`);
       }
     }
 
-    // Versions with a Phantom build get Fabric and the Phantom mod. Others launch as vanilla.
-    if (PHANTOM_VERSIONS.includes(version)) await ensureInstalled(progress, version);
+    // Every setup runs Fabric with the Phantom mod; this installs whatever is missing.
+    await ensureInstalled(progress, version);
+    features.syncHud(version); // the HUD layout from the launcher's HUD settings
     let startedAt = Date.now();
     await launchGame(auth, progress, {
       version,
@@ -442,12 +510,15 @@ ipcMain.handle('play', async (_event, opts = {}) => {
       server: opts.server,
       onStart: () => {
         startedAt = Date.now();
-        features.startSession(version, send);
+        features.startSession(version, (channel, payload) => {
+          send(channel, payload);
+          if (channel === 'game:live') onLive(payload);
+        });
       },
       onClose: (code) => {
         const recap = features.endSession(version, code);
         let crash = null;
-        if (code !== 0 && PHANTOM_VERSIONS.includes(version)) {
+        if (code !== 0) {
           try {
             crash = features.diagnoseCrash(version, startedAt);
           } catch (err) {
@@ -455,6 +526,7 @@ ipcMain.handle('play', async (_event, opts = {}) => {
           }
         }
         send('game:live', { version, running: false });
+        onLive({ version, running: false });
         send('game:closed', { recap, crash, opts: { ...opts, version } });
       },
     });
@@ -496,7 +568,7 @@ ipcMain.handle('crash:open', (_event, { version, file }) => {
   const root = path.resolve(instanceDir(String(version || '')));
   const target = path.resolve(String(file || ''));
   const inside = ['crash-reports', 'logs'].some((d) => path.dirname(target) === path.join(root, d));
-  if (!PHANTOM_VERSIONS.includes(version) || !inside || !fs.existsSync(target)) throw new Error('That report was not found.');
+  if (!isSetup(version) || !inside || !fs.existsSync(target)) throw new Error('That report was not found.');
   shell.openPath(target);
 });
 
@@ -541,3 +613,101 @@ ipcMain.handle('settings:get', () => ({
   windowSizes: WINDOW_SIZES,
 }));
 ipcMain.handle('settings:set', (_event, changes) => writeSettings(changes || {}));
+
+// Setups: several game folders per version, each with its own mods and settings
+const launcherApi = require('./launcher');
+ipcMain.handle('setups:list', () => launcherApi.listSetups());
+ipcMain.handle('setups:create', async (_event, data) => {
+  const setup = launcherApi.createSetup({ name: data && data.name, version: data && data.version });
+  await features.tuneGraphics(setup.id).catch(() => {});
+  return setup;
+});
+ipcMain.handle('setups:rename', (_event, { id, name }) => launcherApi.renameSetup(id, name));
+ipcMain.handle('setups:delete', (_event, id) => launcherApi.deleteSetup(id));
+
+// Modpack import (.mrpack): becomes a new setup
+const { importModpack } = require('./modpacks');
+ipcMain.handle('packs:import', async (_event, base64) => {
+  const result = await importModpack(Buffer.from(String(base64 || ''), 'base64'), (msg) => send('status', msg));
+  return { name: result.setup.name, id: result.setup.id, files: result.files };
+});
+
+// HUD layout for the Phantom mod
+ipcMain.handle('hud:get', () => features.readHud());
+ipcMain.handle('hud:set', (_event, hud) => features.saveHud(hud));
+
+// ---------------------------------------------------------------------------------------------
+// While playing: the launcher hides in the system tray (Settings → "Hide in the tray while
+// playing") and comes back when the last game closes, and Discord shows what you're playing
+// (Settings → Discord status, needs a Discord application ID).
+const discord = require('./discord');
+let tray = null;
+const liveGames = new Map(); // setup id -> latest live info
+let lastPresence = '';
+
+function showFromTray() {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+function ensureTray() {
+  if (tray) return;
+  tray = new Tray(path.join(__dirname, 'icon.ico'));
+  tray.setToolTip('Phantom: Minecraft is running');
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Show Phantom', click: showFromTray },
+    { type: 'separator' },
+    { label: 'Quit Phantom', click: () => app.quit() },
+  ]));
+  tray.on('click', showFromTray);
+}
+
+function updatePresence() {
+  const s = readSettings();
+  const games = [...liveGames.values()].sort((a, b) => b.startedAt - a.startedAt);
+  let activity = null;
+  if (games.length) {
+    const g = games[0];
+    let state = 'Starting the game';
+    if (g.place) {
+      state = s.discordShowPlace
+        ? `${g.place.kind === 'world' ? 'In' : 'On'} ${g.place.name}`
+        : (g.place.kind === 'world' ? 'Singleplayer' : 'Multiplayer');
+    } else if (g.state === 'menu') {
+      state = 'In the menu';
+    }
+    activity = { details: `Playing ${setupLabel(g.version)}`, state, timestamps: { start: g.startedAt }, instance: false };
+  }
+  const key = JSON.stringify([s.discordAppId, activity]);
+  if (key === lastPresence) return; // Discord allows only a few updates a minute
+  lastPresence = key;
+  try {
+    discord.setActivity(s.discordAppId, activity);
+  } catch (err) {
+    console.error('Discord status:', err.message);
+  }
+}
+
+function onLive(info) {
+  const started = info.running && !liveGames.has(info.version);
+  if (info.running) liveGames.set(info.version, info);
+  else liveGames.delete(info.version);
+  if (started && readSettings().trayWhilePlaying && win && win.isVisible()) {
+    ensureTray();
+    win.hide();
+  }
+  if (!liveGames.size && tray) {
+    showFromTray();
+    tray.destroy();
+    tray = null;
+  }
+  updatePresence();
+}
+
+app.on('before-quit', () => discord.close());
+
+// Graphics tuned to this PC
+ipcMain.handle('graphics:plan', () => features.graphicsPlan());
+ipcMain.handle('graphics:tune', (_event, setup) => features.tuneGraphics(setup));

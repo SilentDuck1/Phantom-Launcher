@@ -13,6 +13,9 @@ const DEFAULTS = {
   memoryMb: 0, // 0 = automatic (a quarter of the PC's memory, 2 to 4 GB)
   window: '1280x720',
   showRecap: true,
+  trayWhilePlaying: true, // hide the launcher in the tray while a game runs
+  discordAppId: '', // Discord status is off until an application ID is set
+  discordShowPlace: true, // include the world or server name in the Discord status
 };
 
 // Memory choices: 2 GB up to the PC's memory minus 2 GB for Windows, at most 16 GB.
@@ -46,6 +49,13 @@ function writeSettings(changes) {
     next.window = changes.window;
   }
   if ('showRecap' in changes) next.showRecap = !!changes.showRecap;
+  if ('trayWhilePlaying' in changes) next.trayWhilePlaying = !!changes.trayWhilePlaying;
+  if ('discordShowPlace' in changes) next.discordShowPlace = !!changes.discordShowPlace;
+  if ('discordAppId' in changes) {
+    const id = String(changes.discordAppId || '').trim();
+    if (id && !/^\d{17,20}$/.test(id)) throw new Error('A Discord application ID is a number of 17 to 20 digits.');
+    next.discordAppId = id;
+  }
   fs.mkdirSync(path.dirname(file()), { recursive: true });
   fs.writeFileSync(file(), JSON.stringify(next, null, 2));
   return next;

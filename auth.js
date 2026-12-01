@@ -201,15 +201,29 @@ async function getAuthorization() {
   if (saved && saved.expiresAt - EXPIRY_MARGIN_MS > Date.now() && loadRefreshToken()) return saved.auth;
   if (!pending) {
     pending = (async () => {
-      const msToken = await refreshMicrosoftToken();
-      if (!msToken) {
-        clearSession();
-        return null;
+      try {
+        const msToken = await refreshMicrosoftToken();
+        if (!msToken) {
+          clearSession();
+          return null;
+        }
+        return await minecraftLogin(msToken);
+      } catch (err) {
+        // No internet: keep using the last sign-in. Singleplayer works with it; servers check
+        // the sign-in online and will refuse it until the connection is back.
+        if (saved && isNetworkError(err)) return { ...saved.auth, offlineFallback: true };
+        throw err;
       }
-      return minecraftLogin(msToken);
     })().finally(() => { pending = null; });
   }
   return pending;
+}
+
+// True when a request failed because there's no connection (not because it was refused).
+function isNetworkError(err) {
+  const code = (err && (err.code || (err.cause && err.cause.code))) || '';
+  return ['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT'].includes(code)
+    || (err instanceof TypeError && /fetch failed/i.test(err.message));
 }
 
 // Completes a full sign-in and returns the authorization object.

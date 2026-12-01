@@ -31,7 +31,7 @@ function gameProcesses() {
 (async () => {
   fs.mkdirSync(outDir, { recursive: true });
   const t0 = Date.now();
-  const app = spawn(exe, [`--remote-debugging-port=${PORT}`], { detached: false });
+  const app = spawn(exe, ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion', `--remote-debugging-port=${PORT}`], { detached: false });
   let target = null;
   while (!target && Date.now() - t0 < 30000) {
     try {
@@ -66,7 +66,7 @@ function gameProcesses() {
     return r.result.result.value;
   };
   const pageShot = async (name) => {
-    const r = await send('Page.captureScreenshot', { format: 'png' });
+    const r = await Promise.race([send('Page.captureScreenshot', { format: 'png' }), new Promise((ok) => setTimeout(() => ok({ result: { data: '' } }), 10000))]);
     fs.writeFileSync(path.join(outDir, name), Buffer.from(r.result.data, 'base64'));
   };
 

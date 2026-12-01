@@ -27,7 +27,7 @@ const readLink = () => { try { return JSON.parse(fs.readFileSync(path.join(inst,
   fs.rmSync(dst, { recursive: true, force: true });
   fs.cpSync(src, dst, { recursive: true, filter: (p) => !p.endsWith('session.lock') });
 
-  const app = spawn(exe, [...exeArgs, `--remote-debugging-port=${PORT}`], { cwd: (process.env.LAUNCHER_DIR || require('path').resolve(__dirname, '..')) || process.cwd() });
+  const app = spawn(exe, [...exeArgs, '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion', `--remote-debugging-port=${PORT}`], { cwd: (process.env.LAUNCHER_DIR || require('path').resolve(__dirname, '..')) || process.cwd() });
   const appLog = fs.createWriteStream(path.join(OUT, 'app.log'));
   app.stdout.pipe(appLog); app.stderr.pipe(appLog);
   app.on('exit', (code, sig) => console.log('APP EXITED', code, sig));
@@ -58,7 +58,7 @@ const readLink = () => { try { return JSON.parse(fs.readFileSync(path.join(inst,
     if (r.result.exceptionDetails) throw new Error('eval failed: ' + JSON.stringify(r.result.exceptionDetails).slice(0, 400));
     return r.result.result.value;
   };
-  const shot = async (name) => fs.writeFileSync(path.join(OUT, name), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
+  const shot = async (name) => fs.writeFileSync(path.join(OUT, name), Buffer.from((await Promise.race([send('Page.captureScreenshot', { format: 'png' }), new Promise((ok) => setTimeout(() => ok({ result: { data: '' } }), 10000))])).result.data, 'base64'));
   await send('Runtime.enable');
   await send('Page.enable');
   for (let i = 0; i < 100; i++) {

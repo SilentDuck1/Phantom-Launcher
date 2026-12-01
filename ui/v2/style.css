@@ -781,6 +781,31 @@ button.install-btn.done {
 }
 .shot:hover { border-color: rgba(165, 123, 245, 0.6); }
 
+/* Stats (top of the Recent tab) */
+.stats-panel { padding: 16px; margin-bottom: 16px; }
+.stat-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.tile { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255, 255, 255, 0.03); }
+.tile b { display: block; font-family: Bahnschrift, "Segoe UI", sans-serif; font-size: 22px; font-weight: 600; }
+.tile span { color: var(--muted); font-size: 12px; }
+.stats-row { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 18px; margin-top: 16px; }
+.week-chart { position: relative; margin: 0; }
+.week-chart figcaption, .figtitle { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+.week-bars { display: flex; align-items: flex-end; gap: 6px; height: 120px; border-bottom: 1px solid rgba(255, 255, 255, 0.18); }
+.week-bar { position: relative; flex: 1; height: 100%; display: flex; align-items: flex-end; cursor: default; }
+.week-bar span { display: block; width: 100%; max-width: 28px; margin: 0 auto; background: var(--accent); border-radius: 4px 4px 0 0; min-height: 0; }
+.week-bar:hover span { filter: brightness(1.15); }
+.week-labels { display: flex; gap: 6px; margin-top: 4px; }
+.week-labels span { flex: 1; text-align: center; font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.chart-tip { position: absolute; top: 0; padding: 5px 8px; border-radius: 6px; font-size: 12px; background: rgba(8, 6, 12, 0.95); border: 1px solid var(--line); pointer-events: none; white-space: nowrap; transform: translateX(-50%); }
+.top-places ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.top-places li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; font-size: 13px; }
+.top-places li .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top-places li .time { color: var(--muted); }
+.top-places li .meter { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.06); }
+.top-places li .meter i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 960px) { .stat-tiles { grid-template-columns: repeat(2, 1fr); } .stats-row { grid-template-columns: 1fr; } }
+
 /* Settings */
 .settings { max-width: 640px; margin: 0 auto; padding: 18px 20px; }
 .settings h3 { margin: 0 0 8px; font-family: Bahnschrift, "Segoe UI", sans-serif; font-weight: 600; font-size: 20px; }
@@ -796,6 +821,37 @@ button.install-btn.done {
 .setting small { color: var(--muted); font-size: 12px; }
 .setting select { min-width: 170px; }
 .account .icon-btn { margin-left: 4px; }
+.settings + .settings { margin-top: 16px; }
+.tune-controls { display: flex; gap: 8px; flex-shrink: 0; }
+.tune-controls select { min-width: 150px; }
+.hud-layout { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 16px; margin: 12px 0 4px; align-items: start; }
+.hud-modules { display: flex; flex-direction: column; gap: 6px; }
+.hud-module { display: flex; align-items: center; gap: 10px; }
+.hud-module b { flex: 1; font-weight: 600; font-size: 13px; }
+.hud-module select { min-width: 120px; padding: 4px 8px; font-size: 12px; }
+.hud-preview {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: linear-gradient(180deg, #6a8fbf 0%, #9cc3e8 55%, #5c8a3a 55%, #4b7330 100%);
+  overflow: hidden;
+}
+.hud-corner { position: absolute; display: flex; flex-direction: column; gap: 2px; font-size: 9px; line-height: 1.2; font-family: Consolas, monospace; }
+.hud-corner span { padding: 1px 3px; border-radius: 2px; white-space: nowrap; }
+.hud-corner.bg span { background: rgba(0, 0, 0, 0.45); }
+.hud-corner.tl { top: 4px; left: 4px; }
+.hud-corner.tr { top: 4px; right: 4px; align-items: flex-end; }
+.hud-corner.bl { bottom: 4px; left: 4px; flex-direction: column-reverse; }
+.hud-corner.br { bottom: 4px; right: 4px; align-items: flex-end; flex-direction: column-reverse; }
+@media (max-width: 960px) { .hud-layout { grid-template-columns: 1fr; } }
+.setup-list { margin: 12px 0; }
+.setup-form { display: flex; gap: 8px; flex-wrap: wrap; }
+.setup-form input { flex: 1; min-width: 160px; }
+.setup-import { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; font-size: 12px; }
+.preview { width: 128px; height: 72px; object-fit: cover; border-radius: 8px; flex-shrink: 0; background: rgba(255, 255, 255, 0.04); }
+.pack-note { margin-bottom: 10px; }
+.badge { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); color: var(--muted); }
 
 /* Home: the narrow Recent panel keeps each entry on two short lines with an icon-only Play */
 .friends-panel .row { gap: 10px; padding: 9px 10px; }

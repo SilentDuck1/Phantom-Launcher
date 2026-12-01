@@ -19,7 +19,8 @@
       "!styles.css",
       "!ui/*.{html,js,css}",
       "!ui/v2/waves.js",
-      "!tests/**"
+      "!tests/**",
+      "!build/**"
     ],
     "extraResources": [
       {
@@ -45,7 +46,8 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Phantom",
       "installerIcon": "icon.ico",
-      "uninstallerIcon": "icon.ico"
+      "uninstallerIcon": "icon.ico",
+      "include": "build/installer.nsh"
     }
   },
   "dependencies": {

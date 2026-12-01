@@ -6,7 +6,7 @@ const path = require('path');
 const { app, nativeImage, clipboard, shell } = require('electron');
 const AdmZip = require('adm-zip');
 const {
-  instanceDir, instanceModsDir, CLIENT_MODS, BUILT_IN_PREFIXES, PHANTOM_VERSIONS,
+  instanceDir, instanceModsDir, CLIENT_MODS, BUILT_IN_PREFIXES, isSetup, listSetups, setupLabel,
   isRunning, listUserMods, setUserModEnabled,
 } = require('./launcher');
 
@@ -28,7 +28,7 @@ function writeJson(file, value) {
 }
 
 function checkVersion(version) {
-  if (!PHANTOM_VERSIONS.includes(version)) throw new Error('That is not a Phantom version.');
+  if (!isSetup(version)) throw new Error('That setup no longer exists.');
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -144,7 +144,7 @@ function endSession(version, code) {
   data.totals[`version:${version}`] = (data.totals[`version:${version}`] || 0) + recap.ms;
   for (const p of places) data.totals[p.key] = (data.totals[p.key] || 0) + p.ms;
   data.history.unshift({ ...recap, screenshots: recap.screenshots.length });
-  data.history = data.history.slice(0, 50);
+  data.history = data.history.slice(0, 1000); // about a year of daily play, for the Stats charts
   writeJson(playtimeFile(), data);
   return recap;
 }
@@ -347,7 +347,7 @@ function listProfiles(version) {
 
 function applyProfile(version, name) {
   checkVersion(version);
-  if (isRunning(version)) throw new Error(`Close Minecraft ${version} first; mods can't change while it runs.`);
+  if (isRunning(version)) throw new Error(`Close ${setupLabel(version)} first; mods can't change while it runs.`);
   const custom = readJson(profilesFile(), {})[version] || {};
   let wants;
   if (PRESETS.includes(name)) wants = (m) => presetWants(name, m.name.toLowerCase());
@@ -390,7 +390,7 @@ function deleteProfile(version, name) {
 const thumbCache = new Map();
 
 function screenshotDirs() {
-  return PHANTOM_VERSIONS.map((v) => ({ version: v, dir: path.join(instanceDir(v), 'screenshots') }));
+  return listSetups().map((s) => ({ version: s.id, dir: path.join(instanceDir(s.id), 'screenshots') }));
 }
 
 function listScreenshots() {
@@ -517,3 +517,131 @@ module.exports = {
   listScreenshots, screenshotThumb, screenshotFull, copyScreenshot, revealScreenshot, deleteScreenshot,
   listWardrobe, saveToWardrobe, removeFromWardrobe, wardrobeSkin,
 };
+
+// ---------------------------------------------------------------------------------------------
+// HUD layout for the Phantom mod: one layout for every setup, written to each setup's
+// config/phantom-hud.json. The mod rereads that file every 2 seconds, so a running game
+// picks up changes right away.
+
+const HUD_MODULES = ['fps', 'coords', 'cps', 'keystrokes', 'armor', 'potions'];
+const HUD_CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
+const HUD_DEFAULT = {
+  color: '#B69CFF',
+  background: true,
+  modules: {
+    fps: { on: true, corner: 'top-left' },
+    coords: { on: true, corner: 'top-left' },
+    cps: { on: false, corner: 'top-left' },
+    keystrokes: { on: false, corner: 'bottom-right' },
+    armor: { on: false, corner: 'bottom-left' },
+    potions: { on: false, corner: 'top-right' },
+  },
+};
+const hudFile = () => userFile('hud.json');
+
+function readHud() {
+  const saved = readJson(hudFile(), {});
+  const hud = { ...HUD_DEFAULT, ...saved, modules: { ...HUD_DEFAULT.modules } };
+  for (const m of HUD_MODULES) hud.modules[m] = { ...HUD_DEFAULT.modules[m], ...((saved.modules || {})[m] || {}) };
+  return hud;
+}
+
+function cleanHud(input) {
+  const hud = readHud();
+  if (typeof input.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(input.color)) hud.color = input.color;
+  if ('background' in input) hud.background = !!input.background;
+  for (const m of HUD_MODULES) {
+    const given = (input.modules || {})[m];
+    if (!given) continue;
+    if ('on' in given) hud.modules[m].on = !!given.on;
+    if (HUD_CORNERS.includes(given.corner)) hud.modules[m].corner = given.corner;
+  }
+  return hud;
+}
+
+function syncHud(setup) {
+  const file = path.join(instanceDir(setup), 'config', 'phantom-hud.json');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(readHud(), null, 2));
+}
+
+function saveHud(input) {
+  const hud = cleanHud(input || {});
+  writeJson(hudFile(), hud);
+  for (const s of listSetups()) {
+    try {
+      syncHud(s.id);
+    } catch {
+      // A setup folder that can't be written; it gets the layout at its next launch.
+    }
+  }
+  return hud;
+}
+
+module.exports.readHud = readHud;
+module.exports.saveHud = saveHud;
+module.exports.syncHud = syncHud;
+
+// ---------------------------------------------------------------------------------------------
+// Graphics tuned to the PC: render distance and a few heavy settings, picked from the
+// graphics card and memory. New setups get it automatically; any setup can be re-tuned from
+// Settings. Only these lines of options.txt change; everything else stays as you set it.
+
+let gpuCache = null;
+async function detectGpus() {
+  if (gpuCache) return gpuCache;
+  try {
+    const { execFile } = require('child_process');
+    const out = await new Promise((resolve, reject) => execFile('powershell', ['-NoProfile', '-Command',
+      'Get-CimInstance Win32_VideoController | ForEach-Object { $_.Name }'], { windowsHide: true, timeout: 15000 },
+    (err, stdout) => (err ? reject(err) : resolve(stdout))));
+    gpuCache = out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  } catch {
+    gpuCache = [];
+  }
+  return gpuCache;
+}
+
+const DISCRETE = /nvidia|geforce|quadro|radeon\s*(rx|pro|r9|r7)|arc\s*a\d/i;
+
+async function graphicsPlan() {
+  const gpus = await detectGpus();
+  const gpu = gpus.find((g) => DISCRETE.test(g)) || gpus[0] || 'Unknown graphics';
+  const discrete = DISCRETE.test(gpu);
+  const ramGb = require('os').totalmem() / 1024 ** 3;
+  let tier = 'low';
+  if (discrete && ramGb >= 14) tier = 'high';
+  else if (discrete || ramGb >= 12) tier = 'medium';
+  const values = {
+    high: { renderDistance: 16, simulationDistance: 10, entityShadows: 'true', mipmapLevels: 4, biomeBlendRadius: 2, graphicsMode: 1 },
+    medium: { renderDistance: 12, simulationDistance: 8, entityShadows: 'true', mipmapLevels: 4, biomeBlendRadius: 2, graphicsMode: 1 },
+    low: { renderDistance: 8, simulationDistance: 6, entityShadows: 'false', mipmapLevels: 2, biomeBlendRadius: 1, graphicsMode: 0 },
+  }[tier];
+  return { tier, gpu, ramGb: Math.round(ramGb), values };
+}
+
+async function tuneGraphics(setup) {
+  if (!isSetup(setup)) throw new Error('That setup no longer exists.');
+  if (isRunning(setup)) throw new Error(`Close ${setupLabel(setup)} first; the game saves its own settings when it closes.`);
+  const plan = await graphicsPlan();
+  const file = path.join(instanceDir(setup), 'options.txt');
+  let lines = [];
+  try {
+    lines = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter((l, i, a) => l || i < a.length - 1);
+  } catch {
+    // New setup: the game fills in the rest on first start.
+  }
+  for (const [key, value] of Object.entries(plan.values)) {
+    const at = lines.findIndex((l) => l.startsWith(`${key}:`));
+    // 1.21.11 replaced graphicsMode with a preset; only set it where the game still uses it.
+    if (key === 'graphicsMode' && at < 0 && lines.length) continue;
+    if (at >= 0) lines[at] = `${key}:${value}`;
+    else lines.push(`${key}:${value}`);
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, lines.join('\n') + '\n');
+  return plan;
+}
+
+module.exports.tuneGraphics = tuneGraphics;
+module.exports.graphicsPlan = graphicsPlan;

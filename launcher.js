@@ -109,6 +109,98 @@ const runtimeDir = (major) => path.join(gameRoot(), 'runtime', `java-${major}`);
 // Worlds are shared through a junction to .phantom/saves.
 const instanceDir = (version) => path.join(gameRoot(), 'instances', version);
 const instanceModsDir = (version) => path.join(instanceDir(version), 'mods');
+
+// Setups: one game folder each, with its own mods and settings. Every Phantom version has a
+// built-in setup whose id is the version itself ("1.21.11"), so existing folders stay as they
+// are. Setups you add ("PvP" on 1.21.11) get ids like "1.21.11-pvp" and are listed in
+// .phantom/setups.json. Worlds stay shared between all setups.
+const setupsFile = () => path.join(gameRoot(), 'setups.json');
+
+function customSetups() {
+  try {
+    const list = JSON.parse(fs.readFileSync(setupsFile(), 'utf8'));
+    return Array.isArray(list) ? list.filter((s) => s && PHANTOM_VERSIONS.includes(s.version)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function listSetups() {
+  return [
+    ...PHANTOM_VERSIONS.map((v) => ({ id: v, name: `Minecraft ${v}`, version: v, builtIn: true })),
+    ...customSetups().map((s) => ({ id: s.id, name: s.name, version: s.version, builtIn: false, pack: s.pack || null })),
+  ];
+}
+
+// How a setup is named in messages: "Minecraft 1.21.11", or "PvP (1.21.11)" for one you added.
+function setupLabel(id) {
+  const setup = listSetups().find((s) => s.id === id);
+  if (!setup) return `Minecraft ${id}`;
+  return setup.builtIn ? setup.name : `${setup.name} (${setup.version})`;
+}
+
+const isSetup = (id) => typeof id === 'string' && listSetups().some((s) => s.id === id);
+
+// The Minecraft version a setup runs.
+function mcOf(id) {
+  const setup = listSetups().find((s) => s.id === id);
+  if (!setup) throw new Error('That setup no longer exists.');
+  return setup.version;
+}
+
+function cleanSetupName(name) {
+  const clean = String(name || '').replace(/[\r\n\t]/g, ' ').trim().slice(0, 30);
+  if (!clean) throw new Error('Give the setup a name.');
+  return clean;
+}
+
+function createSetup({ name, version, pack = null }) {
+  if (!isSetup(version)) throw new Error('Pick a Phantom version for the setup.');
+  const clean = cleanSetupName(name);
+  const slug = clean.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'setup';
+  const taken = new Set(listSetups().map((s) => s.id));
+  let id = `${version}-${slug}`;
+  for (let n = 2; taken.has(id) || fs.existsSync(instanceDir(id)); n++) id = `${version}-${slug}-${n}`;
+  const list = customSetups();
+  list.push({ id, name: clean, version, created: Date.now(), ...(pack ? { pack } : {}) });
+  fs.mkdirSync(gameRoot(), { recursive: true });
+  fs.writeFileSync(setupsFile(), JSON.stringify(list, null, 2));
+  prepareInstance(id);
+  // Start from the same game settings as the version's main setup.
+  const baseOptions = path.join(instanceDir(version), 'options.txt');
+  const options = path.join(instanceDir(id), 'options.txt');
+  if (fs.existsSync(baseOptions) && !fs.existsSync(options)) fs.copyFileSync(baseOptions, options);
+  return listSetups().find((s) => s.id === id);
+}
+
+function renameSetup(id, name) {
+  const list = customSetups();
+  const setup = list.find((s) => s.id === id);
+  if (!setup) throw new Error('Only setups you added can be renamed.');
+  setup.name = cleanSetupName(name);
+  fs.writeFileSync(setupsFile(), JSON.stringify(list, null, 2));
+}
+
+// Removes a setup you added. Its folder goes to the Recycle Bin; worlds are not touched
+// (the shared saves link is removed first, so nothing inside .phantom/saves is moved).
+async function deleteSetup(id) {
+  const list = customSetups();
+  if (!list.some((s) => s.id === id)) throw new Error('Only setups you added can be removed.');
+  if (running.has(id)) throw new Error('Close that game first.');
+  const dir = instanceDir(id);
+  const saves = path.join(dir, 'saves');
+  try {
+    if (fs.lstatSync(saves).isSymbolicLink()) fs.rmdirSync(saves); // removes only the link
+  } catch {
+    // No saves link.
+  }
+  // If saves is still there (a real folder, or a link that wouldn't go), never risk the worlds.
+  if (fs.existsSync(saves) && fs.readdirSync(saves).length) {
+    throw new Error('That setup has worlds in its own folder, so it was kept. Move them out first.');
+  }
+  if (fs.existsSync(dir)) await require('electron').shell.trashItem(dir);
+  fs.writeFileSync(setupsFile(), JSON.stringify(list.filter((s) => s.id !== id), null, 2));
+}
 // Phantom jars you put in phantom-launcher/mods/ next to this file.
 // Packaged builds read mods from the install folder; development runs read them from the project.
 const bundledModsDir = () => (app.isPackaged
@@ -234,9 +326,10 @@ function copyIfChanged(from, to) {
 }
 
 function copyPhantomJars(version) {
-  const jars = phantomJarsFor(version);
+  const mc = mcOf(version);
+  const jars = phantomJarsFor(mc);
   if (jars.length === 0) {
-    throw new Error(`Phantom mod for ${version} not found. Copy the phantom jar into phantom-launcher/mods/${version}/.`);
+    throw new Error(`Phantom mod for ${mc} not found. Copy the phantom jar into phantom-launcher/mods/${mc}/.`);
   }
   for (const jar of jars) copyIfChanged(jar, path.join(instanceModsDir(version), path.basename(jar)));
 }
@@ -266,7 +359,8 @@ function markUnavailable(version, slug) {
 // Installs the Fabric loader, its mods and the Phantom jar for a Phantom version.
 async function installVersion(send, version) {
   prepareInstance(version);
-  const fabricId = fabricIdFor(version);
+  const mc = mcOf(version);
+  const fabricId = fabricIdFor(mc);
 
   // 1. Fabric loader profile
   const versionDir = path.join(gameRoot(), 'versions', fabricId);
@@ -274,7 +368,7 @@ async function installVersion(send, version) {
   const fabricTask = (async () => {
     if (fs.existsSync(profilePath)) return;
     send('Installing Fabric loader...');
-    const url = `https://meta.fabricmc.net/v2/versions/loader/${version}/${FABRIC_LOADER}/profile/json`;
+    const url = `https://meta.fabricmc.net/v2/versions/loader/${mc}/${FABRIC_LOADER}/profile/json`;
     const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT } });
     if (!res.ok) throw new Error(`Could not download Fabric loader (HTTP ${res.status}).`);
     const profile = await res.json();
@@ -327,29 +421,35 @@ async function ensureInstalled(send, version = MC_VERSION) {
 // Gets Java and the mods ready in the background, without status messages.
 // Called at startup so pressing Play doesn't have to wait for downloads.
 async function prepare(version) {
-  if (!PHANTOM_VERSIONS.includes(version)) return;
+  if (!isSetup(version)) return;
   const quiet = () => {};
-  await Promise.all([ensureJava(quiet, javaFor(version)), ensureInstalled(quiet, version)]);
+  await Promise.all([ensureJava(quiet, javaFor(mcOf(version))), ensureInstalled(quiet, version)]);
 }
 
-async function installModrinthMod(slug, version) {
-  const q = `loaders=${encodeURIComponent('["fabric"]')}&game_versions=${encodeURIComponent(`["${version}"]`)}`;
+// Installs the newest Fabric build of a Modrinth project into a setup's folder.
+// kind is "mod" (mods/), "shader" (shaderpacks/) or "resourcepack" (resourcepacks/).
+async function installModrinthMod(slug, version, kind = 'mod') {
+  const mc = mcOf(version);
+  const loaders = kind === 'mod' ? '["fabric"]' : (kind === 'shader' ? '["iris"]' : '["minecraft"]');
+  const q = `loaders=${encodeURIComponent(loaders)}&game_versions=${encodeURIComponent(`["${mc}"]`)}`;
   const listRes = await fetch(`https://api.modrinth.com/v2/project/${slug}/version?${q}`, {
     headers: { 'User-Agent': USER_AGENT },
   });
   if (!listRes.ok) throw new Error(`Could not look up ${slug} (HTTP ${listRes.status}).`);
   const versions = await listRes.json();
-  if (!versions.length) throw new Error(`No ${slug} build found for ${version}.`);
+  if (!versions.length) throw new Error(`No ${slug} build found for ${mc}.`);
 
   const file = versions[0].files.find((f) => f.primary) || versions[0].files[0];
-  return downloadModFile(file, instanceModsDir(version));
+  const dir = kind === 'mod' ? instanceModsDir(version) : path.join(instanceDir(version), kind === 'shader' ? 'shaderpacks' : 'resourcepacks');
+  fs.mkdirSync(dir, { recursive: true });
+  return downloadModFile(file, dir, kind === 'mod' ? '.jar' : '.zip');
 }
 
 // Downloads one Modrinth file into a mods folder and checks it against Modrinth's SHA-512,
 // so a cut-off, corrupted or tampered download is never installed. Returns the file name.
-async function downloadModFile(file, dir) {
+async function downloadModFile(file, dir, ext = '.jar') {
   const name = path.basename(file.filename);
-  if (!name.toLowerCase().endsWith('.jar')) throw new Error(`${name} is not a mod jar.`);
+  if (!name.toLowerCase().endsWith(ext)) throw new Error(`${name} is not a ${ext} file.`);
   const res = await fetch(file.url, { headers: { 'User-Agent': USER_AGENT } });
   if (!res.ok) throw new Error(`Could not download ${name} (HTTP ${res.status}).`);
   const data = Buffer.from(await res.arrayBuffer());
@@ -368,8 +468,9 @@ async function downloadModFile(file, dir) {
 }
 
 // Only the versions Phantom supports, newest first.
+// The setups to pick from (built-in ones first), each with the Minecraft version it runs.
 async function listVersions() {
-  return [...PHANTOM_VERSIONS];
+  return listSetups();
 }
 
 // True when the game's log shows Fabric refused to start because of a mod.
@@ -387,13 +488,14 @@ const running = new Set();
 
 async function launchGame(authorization, send, target = {}) {
   const version = target.version || MC_VERSION;
-  if (running.has(version)) throw new Error(`Minecraft ${version} is already running.`);
-  const isPhantom = PHANTOM_VERSIONS.includes(version);
+  if (running.has(version)) throw new Error(`${setupLabel(version)} is already running.`);
+  const isPhantom = isSetup(version);
+  const mc = isPhantom ? mcOf(version) : version; // the Minecraft version this setup runs
   const settings = readSettings();
   const memoryMb = settings.memoryMb || MEMORY_MB;
   const [w, h] = settings.window.split('x').map(Number);
   const gameWindow = settings.window === 'fullscreen' ? { fullscreen: true } : { width: w, height: h };
-  const javaMajor = javaFor(version);
+  const javaMajor = javaFor(mc);
   const javaPath = await ensureJava(send, javaMajor);
   const launcher = new Client();
 
@@ -412,7 +514,7 @@ async function launchGame(authorization, send, target = {}) {
     console.log('[game]', m);
     if (!ready && m.includes('Sound engine started')) {
       ready = true;
-      send(`Minecraft ${version} is ready.`);
+      send(`${setupLabel(version)} is ready.`);
     }
   });
 
@@ -429,8 +531,8 @@ async function launchGame(authorization, send, target = {}) {
     },
     // Versions without a Phantom build launch as vanilla Minecraft.
     version: isPhantom
-      ? { number: version, type: 'release', custom: fabricIdFor(version) }
-      : { number: version, type: 'release' },
+      ? { number: mc, type: 'release', custom: fabricIdFor(mc) }
+      : { number: mc, type: 'release' },
     // Starting with half the heap means far fewer garbage collections while the game loads.
     memory: { max: `${memoryMb}M`, min: `${Math.floor(memoryMb / 2)}M` },
     customArgs: JVM_FLAGS,
@@ -601,7 +703,7 @@ function listUserMods(version) {
 
 // Saves a dropped .jar into a Phantom version's mods folder.
 function addUserMod(version, fileName, buffer) {
-  if (!PHANTOM_VERSIONS.includes(version)) {
+  if (!isSetup(version)) {
     throw new Error('Mods can only be added to Phantom versions.');
   }
   const safe = path.basename(fileName);
@@ -623,7 +725,7 @@ const BUILT_IN_PREFIXES = ['fabric-api', 'sodium', 'lithium', 'ferritecore', 'ph
 // Turns a mod on or off. A disabled mod is renamed to "<name>.jar.disabled", which Fabric
 // ignores, so nothing is lost and it can be turned back on.
 function setUserModEnabled(version, fileName, enabled) {
-  if (!PHANTOM_VERSIONS.includes(version)) {
+  if (!isSetup(version)) {
     throw new Error('Mods can only be changed on Phantom versions.');
   }
   const base = path.basename(fileName).replace(/\.disabled$/i, '');
@@ -651,7 +753,7 @@ function setUserModEnabled(version, fileName, enabled) {
 const updateChecks = new Map(); // version -> [{ current, latest, versionNumber, project, file }]
 
 async function checkModUpdates(version) {
-  if (!PHANTOM_VERSIONS.includes(version)) throw new Error('Mods can only be updated on Phantom versions.');
+  if (!isSetup(version)) throw new Error('Mods can only be updated on Phantom versions.');
   const dir = instanceModsDir(version);
   if (!fs.existsSync(dir)) return [];
   const crypto = require('crypto');
@@ -665,7 +767,7 @@ async function checkModUpdates(version) {
   const res = await fetch('https://api.modrinth.com/v2/version_files/update', {
     method: 'POST',
     headers: { 'User-Agent': USER_AGENT, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ hashes, algorithm: 'sha1', loaders: ['fabric'], game_versions: [version] }),
+    body: JSON.stringify({ hashes, algorithm: 'sha1', loaders: ['fabric'], game_versions: [mcOf(version)] }),
   });
   if (!res.ok) throw new Error(`Could not check for updates (HTTP ${res.status}).`);
   const latest = await res.json();
@@ -688,7 +790,7 @@ async function checkModUpdates(version) {
 
 // Installs the updates found by the last check. Turned-off mods stay turned off.
 async function updateMods(version) {
-  if (running.has(version)) throw new Error(`Close Minecraft ${version} first; mods can't change while it runs.`);
+  if (running.has(version)) throw new Error(`Close ${setupLabel(version)} first; mods can't change while it runs.`);
   const updates = updateChecks.get(version) || [];
   const dir = instanceModsDir(version);
   let done = 0;
@@ -706,7 +808,7 @@ async function updateMods(version) {
 
 // Installs a mod from Modrinth into a Phantom version's folder (latest Fabric build for that version).
 async function installForVersion(version, slug) {
-  if (!PHANTOM_VERSIONS.includes(version)) throw new Error('Mods can only be added to Phantom versions.');
+  if (!isSetup(version)) throw new Error('Mods can only be added to Phantom versions.');
   fs.mkdirSync(instanceModsDir(version), { recursive: true });
   await installModrinthMod(slug, version);
 }
@@ -718,4 +820,5 @@ module.exports = {
   gameRoot, instanceDir, instanceModsDir, CLIENT_MODS, BUILT_IN_PREFIXES, isRunning, anyRunning, newerWorldVersion, compareVersions, MEMORY_MB,
   installForVersion, checkModUpdates, updateMods,
   ensureInstalled, prepare, launchGame, listWorlds, listVersions, listUserMods, addUserMod, setUserModEnabled, MC_VERSION, PHANTOM_VERSIONS,
+  listSetups, isSetup, mcOf, setupLabel, createSetup, renameSetup, deleteSetup, installModrinthMod, downloadModFile, prepareInstance, USER_AGENT,
 };

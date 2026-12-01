@@ -26,7 +26,21 @@ const CATEGORIES = [
 let signedIn = false;
 let skinBase64 = null;
 let toastTimer = null;
-let versions = [];
+let versions = []; // setup ids
+let setups = []; // [{ id, name, version, builtIn }]
+
+// "Minecraft 1.21.11" for a built-in setup, "PvP (1.21.11)" for one you added.
+function setupLabel(id) {
+  const x = setups.find((s) => s.id === id);
+  if (!x) return `Minecraft ${id}`;
+  return x.builtIn ? x.name : `${x.name} (${x.version})`;
+}
+
+// The Minecraft version a setup runs.
+function setupMc(id) {
+  const x = setups.find((s) => s.id === id);
+  return x ? x.version : id;
+}
 let browseCategory = '';
 let browsePage = 0;
 let serverStatus = {};
@@ -393,13 +407,16 @@ $('hero-play').addEventListener('click', () => launch($('home-version').value ||
 // Versions
 async function loadVersions() {
   try {
-    versions = await window.phantom.listVersions();
+    setups = await window.phantom.listVersions();
+    versions = setups.map((x) => x.id);
   } catch (err) {
     toast(`Could not load versions: ${err.message}`);
   }
   for (const select of [$('home-version'), $('world-version'), $('server-version'), $('mod-version')]) {
     select.innerHTML = '';
-    versions.forEach((v) => select.append(new Option(`Minecraft ${v}`, v)));
+    const keep = select.value;
+    setups.forEach((x) => select.append(new Option(setupLabel(x.id), x.id)));
+    if (versions.includes(keep)) select.value = keep;
   }
   const best = defaultVersion();
   if (best) $('home-version').value = best;
@@ -433,7 +450,8 @@ async function recentData() {
     window.phantom.getPlaytime().catch(() => ({ totals: {} })),
   ]);
   playtimeTotals = playtime.totals || {};
-  const entries = readRecent().filter((e) => (e.kind === 'world'
+  // Entries for setups that were removed since are left out (their Play button would fail).
+  const entries = readRecent().filter((e) => versions.includes(e.version)).filter((e) => (e.kind === 'world'
     ? worlds.some((w) => w.id === e.key)
     : servers.some((s) => s.address === e.key)));
   // Ping the servers in the list so their icons and status fill in.
@@ -453,7 +471,7 @@ function recentRow(entry, worlds) {
   }
   const kind = isWorld ? 'World' : 'Server';
   const played = playtimeTotals[`${entry.kind}:${entry.key}`];
-  const meta = [kind, `Minecraft ${entry.version}`, formatDate(entry.at), played ? `${fmtDuration(played)} played` : '']
+  const meta = [kind, setupLabel(entry.version), formatDate(entry.at), played ? `${fmtDuration(played)} played` : '']
     .filter(Boolean).join(' · ');
   const extra = isWorld ? { world: entry.key, name: entry.name } : { server: entry.key, name: entry.name };
   return row(iconBox(icon, entry.name.charAt(0)), info(entry.name, meta), playButton(entry.version, extra));
@@ -469,6 +487,7 @@ async function loadRecentPanel() {
 }
 
 async function loadRecent() {
+  loadStats();
   const { worlds, entries } = await recentData();
   const shown = recentFilter === 'all' ? entries : entries.filter((e) => e.kind === recentFilter);
   const list = $('recent-list');
@@ -616,10 +635,19 @@ function modVersion() {
   return $('mod-version').value || defaultVersion();
 }
 
+// Browse can show mods, shaders or resource packs; each has its own categories.
+let browseKind = 'mod';
+const KIND_CATEGORIES = {
+  mod: CATEGORIES,
+  shader: [['', 'All'], ['realistic', 'Realistic'], ['semi-realistic', 'Semi-realistic'], ['cartoon', 'Cartoon'], ['fantasy', 'Fantasy'], ['vanilla-like', 'Vanilla-like']],
+  resourcepack: [['', 'All'], ['16x', '16x'], ['32x', '32x'], ['simplistic', 'Simple'], ['realistic', 'Realistic'], ['themed', 'Themed'], ['combat', 'PvP']],
+};
+const KIND_WORDS = { mod: 'mods', shader: 'shaders', resourcepack: 'resource packs' };
+
 function buildChips() {
   const box = $('category-chips');
   box.innerHTML = '';
-  CATEGORIES.forEach(([value, label]) => {
+  KIND_CATEGORIES[browseKind].forEach(([value, label]) => {
     const chip = document.createElement('button');
     chip.className = 'chip' + (value === browseCategory ? ' active' : '');
     chip.textContent = label;
@@ -640,14 +668,26 @@ function loadModsView() {
 }
 
 function showModPanel(name) {
-  document.querySelectorAll('.seg').forEach((s) => s.classList.toggle('active', s.dataset.panel === name));
+  document.querySelectorAll('#view-mods .seg[data-panel]').forEach((s) => s.classList.toggle('active', s.dataset.panel === name));
   $('panel-browse').classList.toggle('active', name === 'browse');
   $('panel-installed').classList.toggle('active', name === 'installed');
   if (name === 'installed') loadInstalled();
 }
 
-document.querySelectorAll('.seg').forEach((s) => {
+document.querySelectorAll('#view-mods .seg[data-panel]').forEach((s) => {
   s.addEventListener('click', () => showModPanel(s.dataset.panel));
+});
+
+document.querySelectorAll('#view-mods .seg[data-kind]').forEach((s) => {
+  s.addEventListener('click', () => {
+    browseKind = s.dataset.kind;
+    browseCategory = '';
+    browsePage = 0;
+    document.querySelectorAll('#view-mods .seg[data-kind]').forEach((x) => x.classList.toggle('active', x === s));
+    $('mod-search').placeholder = `Search ${KIND_WORDS[browseKind]}`;
+    $('mod-results-empty').textContent = `No ${KIND_WORDS[browseKind]} found. Try another search or category.`;
+    loadModsView();
+  });
 });
 
 async function searchModrinth() {
@@ -656,16 +696,20 @@ async function searchModrinth() {
   const box = $('mod-results');
   box.innerHTML = '<p class="empty">Loading...</p>';
   try {
-    const [{ hits, total }, installed] = await Promise.all([
+    const kind = browseKind;
+    const [{ hits, total }, installedNames] = await Promise.all([
       window.phantom.modrinthSearch({
         query: $('mod-search').value,
         version,
         category: browseCategory,
         offset: browsePage * PAGE_SIZE,
+        kind,
       }),
-      window.phantom.listMods(version).catch(() => []),
+      kind === 'mod'
+        ? window.phantom.listMods(version).then((l) => l.map((m) => m.name)).catch(() => [])
+        : window.phantom.listPacks({ version, kind }).then((r) => r.packs.map((p) => p.name)).catch(() => []),
     ]);
-    const installedNames = installed.map((m) => m.name);
+    if (kind !== browseKind) return; // the user switched type while this loaded
     box.innerHTML = '';
     $('mod-results-empty').hidden = hits.length > 0;
     hits.forEach((hit) => box.append(modRow(hit, version, installedNames)));
@@ -717,8 +761,10 @@ function modRow(hit, version, installedNames) {
       install.disabled = true;
       toast(`Installing ${hit.title}...`);
       try {
-        await window.phantom.modrinthInstall({ version, slug: hit.slug });
-        toast(`Installed ${hit.title}. Restart the game to load it.`);
+        await window.phantom.modrinthInstall({ version, slug: hit.slug, kind: browseKind });
+        toast(browseKind === 'mod'
+          ? `Installed ${hit.title}. Restart the game to load it.`
+          : `Installed ${hit.title}. Turn it on under Installed.`);
         markInstalled(install, hit.title);
         loadInstalled();
       } catch (err) {
@@ -727,7 +773,15 @@ function modRow(hit, version, installedNames) {
       }
     });
   }
-  return row(iconBox(hit.icon, hit.title.charAt(0)), box, install);
+  const parts = [iconBox(hit.icon, hit.title.charAt(0)), box, install];
+  if (hit.preview) {
+    const shot = el('img', 'preview');
+    shot.src = hit.preview;
+    shot.alt = '';
+    shot.loading = 'lazy';
+    parts.splice(1, 0, shot);
+  }
+  return row(...parts);
 }
 
 $('mod-search-form').addEventListener('submit', (event) => {
@@ -757,6 +811,12 @@ $('mod-version').addEventListener('change', () => {
 async function loadInstalled() {
   const version = modVersion();
   if (!version) return;
+  $('mod-panel').hidden = browseKind !== 'mod';
+  $('pack-panel').hidden = browseKind === 'mod';
+  if (browseKind !== 'mod') {
+    loadPacksInstalled(version, browseKind);
+    return;
+  }
   loadProfiles(version);
   autoCheckUpdates(version);
   const list = $('mod-list');
@@ -1002,7 +1062,7 @@ function renderLive() {
   card.hidden = sessions.length === 0;
   if (!sessions.length) return;
   const s = sessions.sort((a, b) => b.startedAt - a.startedAt)[0];
-  $('live-title').textContent = `Playing Minecraft ${s.version}`;
+  $('live-title').textContent = `Playing ${setupLabel(s.version)}`;
   let place = 'Loading...';
   if (s.place) place = s.place.name;
   else if (s.state === 'menu') place = 'In the menu';
@@ -1049,7 +1109,7 @@ function clock(ms) {
 function showRecap(recap, opts) {
   openModal((card) => {
     card.append(el('h2', '', 'Session recap'));
-    card.append(el('p', 'muted', `Minecraft ${recap.version} · ${clock(recap.startedAt)} to ${clock(recap.endedAt)}`));
+    card.append(el('p', 'muted', `${setupLabel(recap.version)} · ${clock(recap.startedAt)} to ${clock(recap.endedAt)}`));
     const stats = el('div', 'stats');
     stats.append(
       stat(fmtDuration(recap.ms), 'played'),
@@ -1091,7 +1151,7 @@ function showRecap(recap, opts) {
 function showCrash(crash, opts) {
   openModal((card) => {
     card.append(el('h2', 'warn', 'Minecraft crashed'));
-    card.append(el('p', 'muted', `Minecraft ${crash.version}. Here's what Phantom found.`));
+    card.append(el('p', 'muted', `${setupLabel(crash.version)}. Here's what Phantom found.`));
     card.append(el('p', 'reason', crash.reason));
     const box = el('div', 'suspect');
     if (crash.suspect) {
@@ -1178,7 +1238,7 @@ $('profile-apply').addEventListener('click', async () => {
 $('profile-save').addEventListener('click', () => {
   openModal((card) => {
     card.append(el('h2', '', 'Save mod profile'));
-    card.append(el('p', 'muted', `Saves which mods are on right now for Minecraft ${modVersion()}, so you can switch back to this set later.`));
+    card.append(el('p', 'muted', `Saves which mods are on right now in ${setupLabel(modVersion())}, so you can switch back to this set later.`));
     const input = el('input');
     input.type = 'text';
     input.maxLength = 30;
@@ -1255,7 +1315,7 @@ async function showShot(index) {
     img.src = src;
     img.alt = shot.name;
     card.append(img);
-    const meta = el('p', 'muted', `${shot.name} · Minecraft ${shot.version} · ${index + 1} of ${shots.length}`);
+    const meta = el('p', 'muted', `${shot.name} · ${setupLabel(shot.version)} · ${index + 1} of ${shots.length}`);
     meta.style.marginTop = '10px';
     card.append(meta);
     const prev = iconButton('prev', 'Previous', () => showShot(index - 1));
@@ -1368,12 +1428,12 @@ function compareVersions(a, b) {
 async function worldVersionOk(version, extra) {
   const worlds = await window.phantom.listWorlds().catch(() => []);
   const world = worlds.find((w) => w.id === extra.world);
-  if (!world || compareVersions(world.version, version) !== 1) return true;
+  if (!world || compareVersions(world.version, setupMc(version)) !== 1) return true;
   openModal((card) => {
     card.append(el('h2', 'warn', 'This world is from a newer version'));
-    card.append(el('p', 'muted', `${world.name} was last saved in Minecraft ${world.version}. Opening it in ${version} can break blocks, items and chunks that ${version} doesn't know about, and that can't be undone.`));
+    card.append(el('p', 'muted', `${world.name} was last saved in Minecraft ${world.version}. Opening it in ${setupMc(version)} can break blocks, items and chunks that ${setupMc(version)} doesn't know about, and that can't be undone.`));
     const buttons = [button('Cancel', 'ghost', closeModal)];
-    buttons.push(button(`Open in ${version} anyway`, 'ghost', () => {
+    buttons.push(button(`Open in ${setupMc(version)} anyway`, 'ghost', () => {
       closeModal();
       launch(version, { ...extra, allowOlder: true });
     }));
@@ -1426,12 +1486,12 @@ $('mods-updates').addEventListener('click', async () => {
   showUpdateCount(version);
   const list = updateState[version] || [];
   if (!list.length) {
-    toast(`All mods for Minecraft ${version} are up to date.`);
+    toast(`All mods in ${setupLabel(version)} are up to date.`);
     return;
   }
   openModal((card) => {
     card.append(el('h2', '', `${list.length} mod update${list.length === 1 ? '' : 's'}`));
-    card.append(el('p', 'muted', `Newest builds for Minecraft ${version} from Modrinth. Each download is checked against Modrinth's checksum. Mods you turned off stay off.`));
+    card.append(el('p', 'muted', `Newest builds for ${setupLabel(version)} from Modrinth. Each download is checked against Modrinth's checksum. Mods you turned off stay off.`));
     const rows = el('ul', 'places');
     rows.style.marginTop = '14px';
     list.forEach((u) => {
@@ -1482,6 +1542,12 @@ async function loadSettings() {
   r.windowSizes.forEach((w) => win.append(new Option(w === 'fullscreen' ? 'Fullscreen' : w.replace('x', ' × '), w)));
   win.value = r.settings.window;
   $('set-recap').checked = r.settings.showRecap;
+  $('set-tray').checked = r.settings.trayWhilePlaying;
+  $('set-discord').value = r.settings.discordAppId;
+  $('set-discord-place').checked = r.settings.discordShowPlace;
+  loadSetupList().then(fillTuneSetups);
+  loadHud();
+  showGraphicsPlan();
 }
 
 async function saveSetting(changes) {
@@ -1501,3 +1567,349 @@ $('open-settings').addEventListener('click', () => showView('settings'));
 
 // Changing "Play with" redraws the worlds, so their Play buttons use the version picked.
 $('world-version').addEventListener('change', () => loadWorlds());
+
+// ---------------------------------------------------------------------------------------------
+// Setups (Settings page)
+
+async function loadSetupList() {
+  await loadVersions();
+  const list = $('setup-list');
+  list.innerHTML = '';
+  for (const x of setups) {
+    const meta = [`Minecraft ${x.version}`, x.builtIn ? 'built in' : '', x.pack ? `from ${x.pack}` : ''].filter(Boolean).join(' · ');
+    const parts = [info(x.name, meta)];
+    if (!x.builtIn) {
+      parts.push(button('Rename', 'ghost', () => renameSetupDialog(x)));
+      const remove = button('Remove', 'ghost', async () => {
+        if (remove.dataset.armed !== '1') {
+          remove.dataset.armed = '1';
+          remove.textContent = 'Click again to remove';
+          return;
+        }
+        try {
+          await window.phantom.deleteSetup(x.id);
+          toast(`Removed ${x.name}. Its folder is in the Recycle Bin; worlds were not touched.`);
+        } catch (err) {
+          toast(err.message);
+        }
+        loadSetupList();
+      });
+      parts.push(remove);
+    }
+    list.append(row(...parts));
+  }
+  const pick = $('setup-version');
+  const keep = pick.value;
+  pick.innerHTML = '';
+  setups.filter((x) => x.builtIn).forEach((x) => pick.append(new Option(`Minecraft ${x.version}`, x.version)));
+  if (keep) pick.value = keep;
+}
+
+function renameSetupDialog(x) {
+  openModal((card) => {
+    card.append(el('h2', '', 'Rename setup'));
+    const input = el('input');
+    input.type = 'text';
+    input.maxLength = 30;
+    input.value = x.name;
+    input.style.width = '100%';
+    input.style.marginTop = '12px';
+    const save = async () => {
+      try {
+        await window.phantom.renameSetup({ id: x.id, name: input.value });
+        closeModal();
+        loadSetupList();
+      } catch (err) {
+        toast(err.message);
+      }
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
+    card.append(input, actions(button('Cancel', 'ghost', closeModal), button('Save', 'primary text-btn', save)));
+    setTimeout(() => input.select(), 0);
+  });
+}
+
+$('setup-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    const x = await window.phantom.createSetup({ name: $('setup-name').value, version: $('setup-version').value });
+    $('setup-name').value = '';
+    toast(`Added ${x.name}. Pick it on Home to play; its mods download the first time.`);
+    loadSetupList();
+  } catch (err) {
+    toast(err.message);
+  }
+});
+
+// Modpack import: the button on the Setups card, or drop a .mrpack while Settings is open.
+async function importPackFile(file) {
+  if (!file || !file.name.toLowerCase().endsWith('.mrpack')) {
+    toast('Pick a .mrpack modpack file.');
+    return;
+  }
+  const b = $('import-pack');
+  b.disabled = true;
+  toast(`Reading ${file.name}...`);
+  try {
+    const r = await window.phantom.importModpack(await fileToBase64(file));
+    toast(`Imported ${r.name} (${r.files} files). Pick it on Home to play.`);
+    loadSetupList();
+  } catch (err) {
+    toast(`Could not import: ${err.message}`);
+  }
+  b.disabled = false;
+}
+
+$('import-pack').addEventListener('click', () => $('pack-file').click());
+$('pack-file').addEventListener('change', () => {
+  importPackFile($('pack-file').files[0]);
+  $('pack-file').value = '';
+});
+$('view-settings').addEventListener('dragover', (e) => e.preventDefault());
+$('view-settings').addEventListener('drop', (e) => {
+  e.preventDefault();
+  importPackFile(e.dataTransfer.files[0]);
+});
+
+// Installed shaders and resource packs: one shader at a time, any number of resource packs.
+async function loadPacksInstalled(version, kind) {
+  const list = $('pack-list');
+  list.innerHTML = '';
+  let result;
+  try {
+    result = await window.phantom.listPacks({ version, kind });
+  } catch (err) {
+    toast(err.message);
+    return;
+  }
+  if (kind !== browseKind) return;
+  $('pack-note').textContent = kind === 'shader'
+    ? (result.iris ? 'Shaders run through Iris. Only one can be on at a time. In game, K turns shaders on or off and O opens the Iris shader list.' : 'Shaders need Iris, which is installed with your first shader.')
+    : 'Packs that are on load in this order, newest on top. You can reorder them in the game under Options → Resource Packs.';
+  $('pack-empty').hidden = result.packs.length > 0;
+  result.packs.forEach((p) => {
+    const label = el('p', 'row-title' + (p.enabled ? '' : ' off'), p.name.replace(/\.zip$/i, ''));
+    const toggle = el('label', 'switch');
+    const input = el('input');
+    input.type = 'checkbox';
+    input.checked = p.enabled;
+    input.setAttribute('aria-label', `${p.enabled ? 'Turn off' : 'Turn on'} ${p.name}`);
+    input.addEventListener('change', async () => {
+      try {
+        await window.phantom.setPack({ version, kind, name: p.name, enabled: input.checked });
+      } catch (err) {
+        toast(err.message);
+      }
+      loadPacksInstalled(version, kind);
+    });
+    toggle.append(input);
+    list.append(row(label, toggle));
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Game HUD (Settings page)
+
+const HUD_NAMES = {
+  fps: ['FPS', '144 FPS'],
+  coords: ['Coordinates', 'XYZ 12 64 -30 N'],
+  cps: ['Clicks per second', '7 | 0 CPS'],
+  keystrokes: ['Keystrokes', 'W A S D'],
+  armor: ['Armor and held item', '⛨ 363'],
+  potions: ['Potion timers', 'Speed 2  1:30'],
+};
+const CORNER_NAMES = [['top-left', 'Top left'], ['top-right', 'Top right'], ['bottom-left', 'Bottom left'], ['bottom-right', 'Bottom right']];
+let hudState = null;
+
+function drawHudPreview() {
+  document.querySelectorAll('.hud-corner').forEach((box) => {
+    box.innerHTML = '';
+    box.classList.toggle('bg', hudState.background);
+    for (const [key, [, sample]] of Object.entries(HUD_NAMES)) {
+      const m = hudState.modules[key];
+      if (!m.on || m.corner !== box.dataset.corner) continue;
+      const line = el('span', '', sample);
+      line.style.color = hudState.color;
+      box.append(line);
+    }
+  });
+}
+
+async function saveHud() {
+  try {
+    hudState = await window.phantom.setHud(hudState);
+  } catch (err) {
+    toast(err.message);
+  }
+  drawHudPreview();
+}
+
+async function loadHud() {
+  hudState = await window.phantom.getHud();
+  const list = $('hud-modules');
+  list.innerHTML = '';
+  for (const [key, [label]] of Object.entries(HUD_NAMES)) {
+    const m = hudState.modules[key];
+    const rowEl = el('div', 'hud-module');
+    const sw = el('label', 'switch');
+    const input = el('input');
+    input.type = 'checkbox';
+    input.checked = m.on;
+    input.setAttribute('aria-label', `Show ${label}`);
+    input.addEventListener('change', () => { hudState.modules[key].on = input.checked; saveHud(); });
+    sw.append(input);
+    const where = el('select');
+    where.setAttribute('aria-label', `Where ${label} shows`);
+    CORNER_NAMES.forEach(([v, n]) => where.append(new Option(n, v)));
+    where.value = m.corner;
+    where.addEventListener('change', () => { hudState.modules[key].corner = where.value; saveHud(); });
+    rowEl.append(sw, el('b', '', label), where);
+    list.append(rowEl);
+  }
+  $('hud-color').value = hudState.color;
+  $('hud-bg').checked = hudState.background;
+  drawHudPreview();
+}
+
+$('hud-color').addEventListener('change', () => { hudState.color = $('hud-color').value; saveHud(); });
+$('hud-color').addEventListener('input', () => { hudState.color = $('hud-color').value; drawHudPreview(); });
+$('hud-bg').addEventListener('change', () => { hudState.background = $('hud-bg').checked; saveHud(); });
+
+$('set-tray').addEventListener('change', () => saveSetting({ trayWhilePlaying: $('set-tray').checked }));
+$('set-discord').addEventListener('change', () => saveSetting({ discordAppId: $('set-discord').value }));
+$('set-discord-place').addEventListener('change', () => saveSetting({ discordShowPlace: $('set-discord-place').checked }));
+
+// ---------------------------------------------------------------------------------------------
+// Stats (top of the Recent tab), from the sessions the launcher records.
+
+function weekStart(ms) {
+  const d = new Date(ms);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); // weeks start on Monday
+  return d.getTime();
+}
+
+async function loadStats() {
+  const data = await window.phantom.getPlaytime().catch(() => null);
+  const history = (data && data.history) || [];
+  const totals = (data && data.totals) || {};
+  $('stats').hidden = history.length === 0;
+  if (!history.length) return;
+
+  const allTime = Object.entries(totals).filter(([k]) => k.startsWith('version:')).reduce((a, [, v]) => a + v, 0);
+  $('st-time').textContent = fmtDuration(allTime);
+  $('st-sessions').textContent = history.length.toLocaleString();
+  $('st-sessions').nextElementSibling.textContent = history.length === 1 ? 'session' : 'sessions';
+  $('st-blocks').textContent = history.reduce((a, h) => a + (h.blocksMined || 0), 0).toLocaleString();
+  $('st-deaths').textContent = history.reduce((a, h) => a + (h.deaths || 0), 0).toLocaleString();
+
+  // Last 8 weeks, oldest first.
+  const thisWeek = weekStart(Date.now());
+  const weeks = [];
+  for (let k = 7; k >= 0; k--) {
+    const d = new Date(thisWeek);
+    d.setDate(d.getDate() - k * 7);
+    weeks.push({ start: d.getTime(), ms: 0 });
+  }
+  for (const h of history) {
+    const w = weeks.find((x) => x.start === weekStart(h.startedAt));
+    if (w) w.ms += h.ms;
+  }
+  const max = Math.max(...weeks.map((w) => w.ms), 1);
+  const bars = $('week-bars');
+  const labels = $('week-labels');
+  const tip = $('week-tip');
+  bars.innerHTML = '';
+  labels.innerHTML = '';
+  const fmtDay = (ms) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  weeks.forEach((w, i) => {
+    const bar = el('div', 'week-bar');
+    const fill = el('span');
+    fill.style.height = `${w.ms ? Math.max(3, (w.ms / max) * 100) : 0}%`;
+    bar.append(fill);
+    const text = `Week of ${fmtDay(w.start)}: ${w.ms ? fmtDuration(w.ms) : 'not played'}`;
+    bar.addEventListener('mouseenter', () => {
+      tip.textContent = text;
+      tip.hidden = false;
+      tip.style.left = `${bar.offsetLeft + bar.offsetWidth / 2}px`;
+    });
+    bar.addEventListener('mouseleave', () => { tip.hidden = true; });
+    bars.append(bar);
+    labels.append(el('span', '', i === weeks.length - 1 ? 'This week' : fmtDay(w.start)));
+  });
+  bars.setAttribute('aria-label', `Playtime per week for the last 8 weeks. Most in one week: ${fmtDuration(max)}.`);
+  const table = $('week-table');
+  table.innerHTML = '<tr><th>Week starting</th><th>Playtime</th></tr>';
+  weeks.forEach((w) => {
+    const tr = el('tr');
+    tr.append(el('td', '', fmtDay(w.start)), el('td', '', fmtDuration(w.ms || 0)));
+    table.append(tr);
+  });
+
+  // Most played worlds and servers, with the newest name each was seen under.
+  const names = {};
+  for (const h of [...history].reverse()) for (const p of h.places || []) names[p.key] = p.name;
+  const places = Object.entries(totals)
+    .filter(([k]) => k.startsWith('world:') || k.startsWith('server:'))
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5);
+  const list = $('top-places');
+  list.innerHTML = '';
+  if (!places.length) list.append(el('li', 'muted', 'Open a world or join a server to see it here.'));
+  const top = places.length ? places[0][1] : 1;
+  for (const [key, ms] of places) {
+    const li = el('li');
+    const name = el('span', 'name', `${key.startsWith('world:') ? 'World' : 'Server'}: ${names[key] || key.replace(/^(world|server):/, '')}`);
+    const meter = el('span', 'meter');
+    const fillBar = el('i');
+    fillBar.style.width = `${(ms / top) * 100}%`;
+    meter.append(fillBar);
+    li.append(name, el('span', 'time', fmtDuration(ms)), meter);
+    list.append(li);
+  }
+}
+
+// Graphics tuned to this PC (Settings page)
+const TIER_NAMES = { high: 'High', medium: 'Medium', low: 'Light' };
+
+async function showGraphicsPlan() {
+  try {
+    const p = await window.phantom.graphicsPlan();
+    $('tune-plan').textContent = `${p.gpu}, ${p.ramGb} GB memory → ${TIER_NAMES[p.tier]}: render distance ${p.values.renderDistance}, simulation distance ${p.values.simulationDistance}. New setups start like this.`;
+  } catch {
+    $('tune-plan').textContent = 'Could not read the graphics card.';
+  }
+}
+
+function fillTuneSetups() {
+  const pick = $('tune-setup');
+  const keep = pick.value;
+  pick.innerHTML = '';
+  setups.forEach((x) => pick.append(new Option(setupLabel(x.id), x.id)));
+  if (versions.includes(keep)) pick.value = keep;
+}
+
+$('tune-btn').addEventListener('click', async () => {
+  const id = $('tune-setup').value;
+  try {
+    const p = await window.phantom.tuneGraphics(id);
+    toast(`${setupLabel(id)} now uses render distance ${p.values.renderDistance} and simulation distance ${p.values.simulationDistance}.`);
+  } catch (err) {
+    toast(err.message);
+  }
+});
+
+// The offline name is remembered between launches.
+try {
+  const savedName = localStorage.getItem('phantom.offlineName');
+  if (savedName) $('offline-name').value = savedName;
+} catch {
+  // Storage unavailable.
+}
+$('offline-name').addEventListener('input', () => {
+  try {
+    localStorage.setItem('phantom.offlineName', $('offline-name').value.trim());
+  } catch {
+    // Storage unavailable.
+  }
+});

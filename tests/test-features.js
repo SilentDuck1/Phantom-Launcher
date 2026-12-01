@@ -24,7 +24,7 @@ function gamePids() {
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
-  const app = spawn(exe, [...exeArgs, `--remote-debugging-port=${PORT}`], { cwd: (process.env.LAUNCHER_DIR || require('path').resolve(__dirname, '..')) });
+  const app = spawn(exe, [...exeArgs, '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion', `--remote-debugging-port=${PORT}`], { cwd: (process.env.LAUNCHER_DIR || require('path').resolve(__dirname, '..')) });
   const appLog = fs.createWriteStream(path.join(OUT, 'app.log'));
   app.stdout.pipe(appLog); app.stderr.pipe(appLog);
   app.on('exit', (code) => { console.log('APP EXITED', code); });
@@ -62,7 +62,7 @@ function gamePids() {
     return r.result.result.value;
   };
   const shot = async (name) => {
-    const r = await send('Page.captureScreenshot', { format: 'png' });
+    const r = await Promise.race([send('Page.captureScreenshot', { format: 'png' }), new Promise((ok) => setTimeout(() => ok({ result: { data: '' } }), 10000))]);
     fs.writeFileSync(path.join(OUT, name), Buffer.from(r.result.data, 'base64'));
   };
   const tab = (v) => ev(`document.querySelector('.tab[data-view="${v}"]').click()`);
