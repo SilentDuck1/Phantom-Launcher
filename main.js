@@ -678,7 +678,15 @@ function updatePresence() {
     } else if (g.state === 'menu') {
       state = 'In the menu';
     }
-    activity = { details: `Playing ${setupLabel(g.version)}`, state, timestamps: { start: g.startedAt }, instance: false };
+    activity = {
+      details: `Playing ${setupLabel(g.version)}`,
+      state,
+      timestamps: { start: g.startedAt },
+      // The Phantom logo, uploaded to the Discord application under Rich Presence → Art Assets
+      // with the name "phantom" (build/discord-logo.png). Without it Discord shows no image.
+      assets: { large_image: 'phantom', large_text: 'Phantom launcher' },
+      instance: false,
+    };
   }
   const key = JSON.stringify([s.discordAppId, activity]);
   if (key === lastPresence) return; // Discord allows only a few updates a minute
