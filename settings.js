@@ -16,6 +16,7 @@ const DEFAULTS = {
   trayWhilePlaying: true, // hide the launcher in the tray while a game runs
   discordAppId: '', // Discord status is off until an application ID is set
   discordShowPlace: true, // include the world or server name in the Discord status
+  gc: 'g1', // 'g1' (faster start, higher average FPS) or 'zgc' (no garbage-collection stutter)
 };
 
 // Memory choices: 2 GB up to the PC's memory minus 2 GB for Windows, at most 16 GB.
@@ -49,6 +50,10 @@ function writeSettings(changes) {
     next.window = changes.window;
   }
   if ('showRecap' in changes) next.showRecap = !!changes.showRecap;
+  if ('gc' in changes) {
+    if (!['g1', 'zgc'].includes(changes.gc)) throw new Error('Unknown smoothness setting.');
+    next.gc = changes.gc;
+  }
   if ('trayWhilePlaying' in changes) next.trayWhilePlaying = !!changes.trayWhilePlaying;
   if ('discordShowPlace' in changes) next.discordShowPlace = !!changes.discordShowPlace;
   if ('discordAppId' in changes) {

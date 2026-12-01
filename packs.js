@@ -54,8 +54,11 @@ function readResourcePackList(setup) {
 function writeResourcePackList(setup, list) {
   const file = optionsFile(setup);
   let lines = [];
+  let eol = '\r\n'; // the game writes Windows line endings; an existing file keeps its own
   try {
-    lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+    const text = fs.readFileSync(file, 'utf8');
+    if (!text.includes('\r\n') && text.includes('\n')) eol = '\n';
+    lines = text.split(/\r?\n/);
   } catch {
     // The game fills in the rest of options.txt on first start.
   }
@@ -74,7 +77,7 @@ function writeResourcePackList(setup, list) {
     }
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, lines.filter((l, i) => l || i < lines.length - 1).join('\n') + '\n');
+  fs.writeFileSync(file, lines.filter((l, i) => l || i < lines.length - 1).join(eol) + eol);
 }
 
 function hasIris(setup) {

@@ -416,15 +416,49 @@ function checkShot(p) {
   return resolved;
 }
 
+// Thumbnails are made once (about 26 ms each for a 1080p screenshot) and saved in the
+// launcher's thumbs folder, so later gallery visits, even after a restart, just read a small
+// file. (Windows' own thumbnail API was tried: it took as long and also ran on the main thread.)
+const thumbDir = () => userFile('thumbs');
+
 function screenshotThumb(p) {
   const file = checkShot(p);
   const key = `${file}|${fs.statSync(file).mtimeMs}`;
-  if (!thumbCache.has(key)) {
+  if (thumbCache.has(key)) return thumbCache.get(key);
+  const cached = path.join(thumbDir(), `${require('crypto').createHash('sha1').update(key).digest('hex')}.jpg`);
+  let jpeg = null;
+  try {
+    jpeg = fs.readFileSync(cached);
+  } catch {
     const img = nativeImage.createFromPath(file);
-    thumbCache.set(key, img.isEmpty() ? null : `data:image/jpeg;base64,${img.resize({ width: 360, quality: 'good' }).toJPEG(80).toString('base64')}`);
+    if (!img.isEmpty()) {
+      jpeg = img.resize({ width: 360, quality: 'good' }).toJPEG(80);
+      try {
+        fs.mkdirSync(thumbDir(), { recursive: true });
+        fs.writeFileSync(cached, jpeg);
+      } catch {
+        // Not cached on disk this time; still shown.
+      }
+    }
   }
-  return thumbCache.get(key);
+  const uri = jpeg ? `data:image/jpeg;base64,${jpeg.toString('base64')}` : null;
+  thumbCache.set(key, uri);
+  return uri;
 }
+
+// Thumbnails of screenshots that no longer exist are removed once per launcher start.
+function pruneThumbs() {
+  try {
+    const keep = new Set(listScreenshots().map((s) => {
+      const key = `${path.resolve(s.path)}|${fs.statSync(s.path).mtimeMs}`;
+      return `${require('crypto').createHash('sha1').update(key).digest('hex')}.jpg`;
+    }));
+    for (const f of fs.readdirSync(thumbDir())) if (!keep.has(f)) fs.rmSync(path.join(thumbDir(), f), { force: true });
+  } catch {
+    // No thumbs folder yet.
+  }
+}
+setTimeout(pruneThumbs, 30000).unref(); // after startup has settled
 
 function screenshotFull(p) {
   const img = nativeImage.createFromPath(checkShot(p));
@@ -626,8 +660,11 @@ async function tuneGraphics(setup) {
   const plan = await graphicsPlan();
   const file = path.join(instanceDir(setup), 'options.txt');
   let lines = [];
+  let eol = '\r\n'; // the game writes Windows line endings; an existing file keeps its own
   try {
-    lines = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter((l, i, a) => l || i < a.length - 1);
+    const text = fs.readFileSync(file, 'utf8');
+    if (!text.includes('\r\n') && text.includes('\n')) eol = '\n';
+    lines = text.split(/\r?\n/).filter((l, i, a) => l || i < a.length - 1);
   } catch {
     // New setup: the game fills in the rest on first start.
   }
@@ -639,7 +676,7 @@ async function tuneGraphics(setup) {
     else lines.push(`${key}:${value}`);
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, lines.join('\n') + '\n');
+  fs.writeFileSync(file, lines.join(eol) + eol);
   return plan;
 }
 

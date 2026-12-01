@@ -254,6 +254,13 @@
               <span><b>Game window</b><small>The size Minecraft opens at.</small></span>
               <select id="set-window"></select>
             </label>
+            <label class="setting">
+              <span><b>Smoothness</b><small>Balanced starts about 3 s faster and averages ~10% more FPS, but pauses 30–70 ms every few seconds to free memory. Smooth removes those pauses.</small></span>
+              <select id="set-gc" aria-label="Smoothness">
+                <option value="g1">Balanced</option>
+                <option value="zgc">Smooth (no stutter)</option>
+              </select>
+            </label>
             <div class="setting">
               <span><b>Graphics for this PC</b><small id="tune-plan">Checking your graphics card...</small></span>
               <span class="tune-controls">
@@ -377,6 +384,13 @@
     <div id="toast" class="toast" role="status" hidden></div>
   </div>
 
-  <script src="app.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/skins.js"></script>
+  <script src="js/home.js"></script>
+  <script src="js/worlds-servers.js"></script>
+  <script src="js/mods.js"></script>
+  <script src="js/gallery.js"></script>
+  <script src="js/settings.js"></script>
+  <script src="js/init.js"></script>
 </body>
 </html>

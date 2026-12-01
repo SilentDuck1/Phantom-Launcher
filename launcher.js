@@ -86,6 +86,18 @@ const JVM_FLAGS = [
   '-Dfabric.noGui=true',
 ];
 
+// "Smooth" mode (Settings → Smoothness): generational ZGC. Measured on 1.21.11 against the G1
+// flags above (3 runs each, 60 s in a world): GC pauses fell from ~30 a minute of up to 68 ms
+// to under 1 ms, but the game started ~3 s slower and averaged ~10% fewer FPS. G1 with a 40 ms
+// pause target was tried too and didn't shorten its pauses.
+const ZGC_FLAGS = [
+  '-XX:+UseZGC',
+  '-XX:+ZGenerational',
+  '-XX:+PerfDisableSharedMem',
+  '-XX:+DisableExplicitGC',
+  '-Dfabric.noGui=true',
+];
+
 // Fabric mods installed from Modrinth. "prefix" is how the jar filename starts (any case),
 // so each mod is only downloaded once. Optional mods are skipped when a version has no build,
 // and you can turn them off in the Mods tab.
@@ -535,7 +547,7 @@ async function launchGame(authorization, send, target = {}) {
       : { number: mc, type: 'release' },
     // Starting with half the heap means far fewer garbage collections while the game loads.
     memory: { max: `${memoryMb}M`, min: `${Math.floor(memoryMb / 2)}M` },
-    customArgs: JVM_FLAGS,
+    customArgs: settings.gc === 'zgc' ? ZGC_FLAGS : JVM_FLAGS,
     // The size picked in Settings (1280x720 by default, instead of Minecraft's tiny 854x480).
     window: gameWindow,
     customLaunchArgs: buildGameArgs(target, version),
@@ -820,5 +832,5 @@ module.exports = {
   gameRoot, instanceDir, instanceModsDir, CLIENT_MODS, BUILT_IN_PREFIXES, isRunning, anyRunning, newerWorldVersion, compareVersions, MEMORY_MB,
   installForVersion, checkModUpdates, updateMods,
   ensureInstalled, prepare, launchGame, listWorlds, listVersions, listUserMods, addUserMod, setUserModEnabled, MC_VERSION, PHANTOM_VERSIONS,
-  listSetups, isSetup, mcOf, setupLabel, createSetup, renameSetup, deleteSetup, installModrinthMod, downloadModFile, prepareInstance, USER_AGENT,
+  JVM_FLAGS, listSetups, isSetup, mcOf, setupLabel, createSetup, renameSetup, deleteSetup, installModrinthMod, downloadModFile, prepareInstance, USER_AGENT,
 };
