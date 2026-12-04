@@ -154,10 +154,10 @@ $('view-settings').addEventListener('drop', (e) => {
 
 const HUD_NAMES = {
   fps: ['FPS', '144 FPS'],
-  coords: ['Coordinates', 'XYZ 12 64 -30 N'],
+  coords: ['Coordinates, facing and biome', 'XYZ: 12 / 64 / -30\nFacing: North-East (+X -Z)\nBiome: Plains'],
   cps: ['Clicks per second', '7 | 0 CPS'],
   keystrokes: ['Keystrokes', 'W A S D'],
-  armor: ['Armor and held item', '⛨ 363'],
+  armor: ['Armor with durability', 'Helmet 312  86%\nChest 480  92%\nLegs 410  91%\nBoots 22 !  5%'],
   potions: ['Potion timers', 'Speed 2  1:30'],
 };
 const CORNER_NAMES = [['top-left', 'Top left'], ['top-right', 'Top right'], ['bottom-left', 'Bottom left'], ['bottom-right', 'Bottom right']];
@@ -170,7 +170,7 @@ function drawHudPreview() {
     for (const [key, [, sample]] of Object.entries(HUD_NAMES)) {
       const m = hudState.modules[key];
       if (!m.on || m.corner !== box.dataset.corner) continue;
-      const line = el('span', '', sample);
+      const line = el('span', 'hud-sample', sample);
       line.style.color = hudState.color;
       box.append(line);
     }

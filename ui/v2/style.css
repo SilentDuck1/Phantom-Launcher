@@ -840,6 +840,7 @@ button.install-btn.done {
 .hud-corner { position: absolute; display: flex; flex-direction: column; gap: 2px; font-size: 9px; line-height: 1.2; font-family: Consolas, monospace; }
 .hud-corner span { padding: 1px 3px; border-radius: 2px; white-space: nowrap; }
 .hud-corner.bg span { background: rgba(0, 0, 0, 0.45); }
+.hud-sample { white-space: pre; }
 .hud-corner.tl { top: 4px; left: 4px; }
 .hud-corner.tr { top: 4px; right: 4px; align-items: flex-end; }
 .hud-corner.bl { bottom: 4px; left: 4px; flex-direction: column-reverse; }
