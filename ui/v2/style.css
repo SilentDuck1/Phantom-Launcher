@@ -31,6 +31,39 @@ html, body {
 button, input, select { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Scrollbars: a slim, rounded purple thumb on a clear track, no arrow buttons.
+   The thumb is drawn inside a transparent border, so it looks 4 px thin but is easy to grab;
+   it widens and brightens on hover and turns full accent while dragged.
+   (No scrollbar-color/scrollbar-width here: Chromium lets those override these rules.) */
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.05);
+  background-clip: padding-box;
+  border: 4px solid transparent;
+  border-radius: 999px;
+  margin: 6px 0;
+}
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #b897ff, #8f5ff0);
+  background-clip: padding-box;
+  border: 4px solid transparent;
+  border-radius: 999px;
+  min-height: 40px;
+  opacity: 0.8;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #c9adff, #a57bf5);
+  background-clip: padding-box;
+  border-width: 3px;
+}
+::-webkit-scrollbar-thumb:active {
+  background: var(--accent);
+  background-clip: padding-box;
+  border-width: 3px;
+}
+::-webkit-scrollbar-button { display: none; }
+::-webkit-scrollbar-corner { background: transparent; }
 button:disabled { opacity: 0.4; cursor: default; }
 
 /* Scene */
