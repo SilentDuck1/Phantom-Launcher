@@ -121,6 +121,7 @@ if (!app.requestSingleInstanceLock()) {
     Menu.setApplicationMenu(null);
     createWindow();
     updater.start(send);
+    features.refreshNews();
   });
 }
 app.on('window-all-closed', () => app.quit());
@@ -221,7 +222,7 @@ ipcMain.handle('modrinth:search', async (_event, { query, version, category, off
   const index = q ? 'relevance' : 'downloads';
   const url = `https://api.modrinth.com/v2/search?query=${encodeURIComponent(q)}`
     + `&facets=${encodeURIComponent(JSON.stringify(facets))}&index=${index}&limit=20&offset=${start}`;
-  const res = await fetch(url, { headers: { 'User-Agent': 'PhantomLauncher/0.1.2' } });
+  const res = await fetch(url, { headers: { 'User-Agent': 'PhantomLauncher/0.1.3' } });
   if (!res.ok) throw new Error(`Modrinth search failed (HTTP ${res.status}).`);
   const data = await res.json();
   const hits = data.hits
@@ -387,7 +388,7 @@ async function readCurrentSkin() {
   const auth = await getAuthorization();
   if (!auth) return null;
   const res = await fetch('https://api.minecraftservices.com/minecraft/profile', {
-    headers: { Authorization: `Bearer ${auth.access_token}`, 'User-Agent': 'PhantomLauncher/0.1.2' },
+    headers: { Authorization: `Bearer ${auth.access_token}`, 'User-Agent': 'PhantomLauncher/0.1.3' },
   });
   if (!res.ok) throw new Error(`Could not read your profile (HTTP ${res.status}).`);
   const profile = await res.json();
@@ -511,6 +512,8 @@ ipcMain.handle('play', async (_event, opts = {}) => {
     // Every setup runs Fabric with the Phantom mod; this installs whatever is missing.
     await ensureInstalled(progress, version);
     features.syncHud(version); // the HUD layout from the launcher's HUD settings
+    features.syncPhantomFeatures(version); // zoom, armor warning, overlays (Settings → Phantom features)
+    features.syncNews(version); // news for the menu's News screen
     let startedAt = Date.now();
     await launchGame(auth, progress, {
       version,
@@ -643,6 +646,8 @@ ipcMain.handle('packs:import', async (_event, base64) => {
 // HUD layout for the Phantom mod
 ipcMain.handle('hud:get', () => features.readHud());
 ipcMain.handle('hud:set', (_event, hud) => features.saveHud(hud));
+ipcMain.handle('phantomFeatures:get', () => features.readPhantomFeatures());
+ipcMain.handle('phantomFeatures:set', (_event, input) => features.savePhantomFeatures(input));
 
 // ---------------------------------------------------------------------------------------------
 // While playing: the launcher hides in the system tray (Settings → "Hide in the tray while

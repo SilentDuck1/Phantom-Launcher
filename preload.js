@@ -56,6 +56,8 @@ contextBridge.exposeInMainWorld('phantom', {
   setPack: (data) => ipcRenderer.invoke('packs:set', data),
   getHud: () => ipcRenderer.invoke('hud:get'),
   setHud: (hud) => ipcRenderer.invoke('hud:set', hud),
+  getPhantomFeatures: () => ipcRenderer.invoke('phantomFeatures:get'),
+  setPhantomFeatures: (input) => ipcRenderer.invoke('phantomFeatures:set', input),
   graphicsPlan: () => ipcRenderer.invoke('graphics:plan'),
   tuneGraphics: (setup) => ipcRenderer.invoke('graphics:tune', setup),
   onStatus: (callback) => ipcRenderer.on('status', (_event, msg) => callback(msg)),

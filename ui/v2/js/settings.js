@@ -28,6 +28,7 @@ async function loadSettings() {
   $('set-discord-place').checked = r.settings.discordShowPlace;
   loadSetupList().then(fillTuneSetups);
   loadHud();
+  loadPhantomFeatures();
   showGraphicsPlan();
 }
 
@@ -216,6 +217,22 @@ async function loadHud() {
   $('hud-bg').checked = hudState.background;
   drawHudPreview();
 }
+
+// Phantom features (Settings page): each switch is saved as soon as it changes.
+async function loadPhantomFeatures() {
+  const f = await window.phantom.getPhantomFeatures();
+  document.querySelectorAll('[data-feature]').forEach((input) => { input.checked = !!f[input.dataset.feature]; });
+}
+document.querySelectorAll('[data-feature]').forEach((input) => {
+  input.addEventListener('change', async () => {
+    try {
+      await window.phantom.setPhantomFeatures({ [input.dataset.feature]: input.checked });
+    } catch (err) {
+      toast(err.message);
+      loadPhantomFeatures();
+    }
+  });
+});
 
 $('hud-color').addEventListener('change', () => { hudState.color = $('hud-color').value; saveHud(); });
 $('hud-color').addEventListener('input', () => { hudState.color = $('hud-color').value; drawHudPreview(); });

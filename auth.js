@@ -6,7 +6,7 @@ const { app, safeStorage } = require('electron');
 // Your Azure app's Application (client) ID. See the setup notes for how to get it.
 const CLIENT_ID = '0e2b2200-e87b-4704-be08-3d62c7292ed3';
 const SCOPE = 'XboxLive.signin offline_access';
-const USER_AGENT = 'PhantomLauncher/0.1.2';
+const USER_AGENT = 'PhantomLauncher/0.1.3';
 
 const MS_BASE = 'https://login.microsoftonline.com/consumers/oauth2/v2.0';
 const accountFile = () => path.join(app.getPath('userData'), 'account.bin');

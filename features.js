@@ -7,7 +7,7 @@ const { app, nativeImage, clipboard, shell } = require('electron');
 const AdmZip = require('adm-zip');
 const {
   instanceDir, instanceModsDir, CLIENT_MODS, BUILT_IN_PREFIXES, isSetup, listSetups, setupLabel,
-  isRunning, listUserMods, setUserModEnabled,
+  isRunning, listUserMods, setUserModEnabled, USER_AGENT,
 } = require('./launcher');
 
 const userFile = (name) => path.join(app.getPath('userData'), name);
@@ -686,3 +686,76 @@ async function tuneGraphics(setup) {
 
 module.exports.tuneGraphics = tuneGraphics;
 module.exports.graphicsPlan = graphicsPlan;
+
+// ---------------------------------------------------------------------------------------------
+// Phantom features (Settings → Phantom features): zoom, armor break warning, light level and
+// redstone power overlays. All off until you turn them on; your choices are remembered and
+// written to each setup's config/phantom-features.json, which a running game rereads every
+// 2 seconds.
+
+const PHANTOM_FEATURES = ['zoom', 'armorWarning', 'lightLevels', 'redstonePower'];
+const featuresFile = () => userFile('phantom-features.json');
+
+function readPhantomFeatures() {
+  const saved = readJson(featuresFile(), {});
+  const out = {};
+  for (const f of PHANTOM_FEATURES) out[f] = saved[f] === true;
+  return out;
+}
+
+function syncPhantomFeatures(setup) {
+  const file = path.join(instanceDir(setup), 'config', 'phantom-features.json');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(readPhantomFeatures(), null, 2));
+}
+
+function savePhantomFeatures(input) {
+  const current = readPhantomFeatures();
+  for (const f of PHANTOM_FEATURES) if (input && f in input) current[f] = !!input[f];
+  writeJson(featuresFile(), current);
+  for (const s of listSetups()) {
+    try {
+      syncPhantomFeatures(s.id);
+    } catch {
+      // A setup folder that can't be written; it gets the features at its next launch.
+    }
+  }
+  return current;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Phantom News for the menu's News screen. news.json lives in the launcher's GitHub repository,
+// so news can be posted by editing that one file, without a new release. The launcher
+// downloads it in the background and copies it into each setup at Play; with no internet the
+// last download (or the mod's built-in news) is shown.
+
+const NEWS_URL = 'https://raw.githubusercontent.com/SilentDuck1/Phantom-Launcher/main/news.json';
+const newsFile = () => userFile('news.json');
+
+async function refreshNews() {
+  try {
+    const res = await fetch(NEWS_URL, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return;
+    const text = await res.text();
+    const parsed = JSON.parse(text);
+    if (!parsed || !Array.isArray(parsed.items)) return;
+    fs.mkdirSync(path.dirname(newsFile()), { recursive: true });
+    fs.writeFileSync(newsFile(), JSON.stringify(parsed, null, 2));
+  } catch {
+    // Offline or a bad file: keep the last news.
+  }
+}
+
+function syncNews(setup) {
+  if (!fs.existsSync(newsFile())) return;
+  const file = path.join(instanceDir(setup), 'config', 'phantom-news.json');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.copyFileSync(newsFile(), file);
+}
+
+module.exports.readPhantomFeatures = readPhantomFeatures;
+module.exports.savePhantomFeatures = savePhantomFeatures;
+module.exports.syncPhantomFeatures = syncPhantomFeatures;
+module.exports.refreshNews = refreshNews;
+module.exports.syncNews = syncNews;
+

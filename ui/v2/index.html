@@ -310,6 +310,27 @@
           </div>
 
           <div class="settings glass">
+            <h3>Phantom features</h3>
+            <p class="muted">Extra Phantom features in game. They start off; the launcher remembers what you turn on. Changes reach a running game within 2 seconds.</p>
+            <label class="setting">
+              <span><b>Zoom</b><small>Hold C to zoom in, with a smooth camera. Change the key in Minecraft's Controls, under Phantom.</small></span>
+              <span class="switch"><input id="feat-zoom" data-feature="zoom" type="checkbox" aria-label="Zoom"></span>
+            </label>
+            <label class="setting">
+              <span><b>Armor break warning</b><small>The screen edges flash red when a piece of armor you wear drops below 10% durability.</small></span>
+              <span class="switch"><input id="feat-armor" data-feature="armorWarning" type="checkbox" aria-label="Armor break warning"></span>
+            </label>
+            <label class="setting">
+              <span><b>Light levels</b><small>Shows the block light on spots around you where mobs could stand. Red 0: hostile mobs can spawn there.</small></span>
+              <span class="switch"><input id="feat-light" data-feature="lightLevels" type="checkbox" aria-label="Light level overlay"></span>
+            </label>
+            <label class="setting">
+              <span><b>Redstone power</b><small>Shows the power level (0 to 15) on redstone dust and power sources around you.</small></span>
+              <span class="switch"><input id="feat-redstone" data-feature="redstonePower" type="checkbox" aria-label="Redstone power overlay"></span>
+            </label>
+          </div>
+
+          <div class="settings glass">
             <h3>Setups</h3>
             <p class="muted">Each setup has its own mods, game settings, shaders and resource packs. Worlds are shared between all of them.</p>
             <div id="setup-list" class="rows setup-list"></div>

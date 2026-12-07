@@ -17,7 +17,7 @@ const TAR = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.
 
 const MC_VERSION = '1.21.11';
 const FABRIC_LOADER = '0.20.1';
-const USER_AGENT = 'PhantomLauncher/0.1.2';
+const USER_AGENT = 'PhantomLauncher/0.1.3';
 
 // Game memory: a quarter of the PC's RAM, kept between 2 and 4 GB.
 // More than 4 GB doesn't make a mostly vanilla game faster, it only makes GC pauses longer.
@@ -45,7 +45,7 @@ Handler.prototype.getAssets = async function getAssetsOnce() {
 
 // Versions that have a Phantom build. Every other version launches as vanilla Minecraft.
 // Add a version here when its Phantom build is ready.
-const PHANTOM_VERSIONS = ['26.2', '26.1.2', '1.21.11', '1.21.8', '1.21.4', '1.21.1'];
+const PHANTOM_VERSIONS = ['26.2', '26.1.2', '1.21.11', '1.21.10', '1.21.9', '1.21.8', '1.21.7', '1.21.6', '1.21.5', '1.21.4', '1.21.3', '1.21.1'];
 
 // Java major version each Minecraft version expects (matches Mojang's own requirements).
 // Examples: 1.16 uses Java 8, 1.17 uses 16, 1.18 to 1.20.4 use 17, 1.20.5 and newer use 21.
