@@ -643,6 +643,23 @@ button.install-btn.done {
   align-self: start;
 }
 
+/* Launcher update ready (bottom left, so it never covers the toast) */
+.update-bar {
+  position: fixed;
+  left: 22px;
+  bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(8, 6, 12, 0.92);
+  border: 1px solid var(--accent);
+  padding: 8px 8px 8px 16px;
+  border-radius: var(--r);
+  font-size: 13px;
+  z-index: 10;
+}
+.update-bar[hidden] { display: none; }
+
 /* Toast */
 .toast {
   position: fixed;

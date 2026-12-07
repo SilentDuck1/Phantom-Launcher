@@ -60,4 +60,7 @@ contextBridge.exposeInMainWorld('phantom', {
   tuneGraphics: (setup) => ipcRenderer.invoke('graphics:tune', setup),
   onStatus: (callback) => ipcRenderer.on('status', (_event, msg) => callback(msg)),
   onAccount: (callback) => ipcRenderer.on('account', (_event, name) => callback(name)),
+  getUpdate: () => ipcRenderer.invoke('update:get'),
+  installUpdate: () => ipcRenderer.invoke('update:install'),
+  onUpdate: (callback) => ipcRenderer.on('update:ready', (_event, version) => callback(version)),
 });

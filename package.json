@@ -1,6 +1,6 @@
 {
   "name": "phantom-launcher",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Phantom launcher for Minecraft with Fabric and the Phantom client mod",
   "main": "main.js",
   "scripts": {
@@ -44,12 +44,24 @@
       "shortcutName": "Phantom",
       "installerIcon": "icon.ico",
       "uninstallerIcon": "icon.ico",
-      "include": "build/installer.nsh"
+      "include": "build/installer.nsh",
+      "artifactName": "Phantom-Setup-${version}.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "SilentDuck1",
+        "repo": "Phantom-Launcher"
+      }
+    ],
+    "portable": {
+      "artifactName": "Phantom-${version}-portable.${ext}"
     }
   },
   "dependencies": {
-    "minecraft-launcher-core": "^3.17.0",
-    "adm-zip": "^0.6.1"
+    "adm-zip": "^0.6.1",
+    "electron-updater": "^6.8.11",
+    "minecraft-launcher-core": "^3.17.0"
   },
   "devDependencies": {
     "electron": "^45.5.0",

@@ -159,6 +159,10 @@ const HUD_NAMES = {
   keystrokes: ['Keystrokes', 'W A S D'],
   armor: ['Armor with durability', 'Helmet 312  86%\nChest 480  92%\nLegs 410  91%\nBoots 22 !  5%'],
   potions: ['Potion timers', 'Speed 2  1:30'],
+  ping: ['Ping', 'Ping: 42 ms'],
+  clock: ['Clock', '21:30'],
+  speed: ['Speed', '5.6 blocks/s'],
+  day: ['Day counter', 'Day 12'],
 };
 const CORNER_NAMES = [['top-left', 'Top left'], ['top-right', 'Top right'], ['bottom-left', 'Bottom left'], ['bottom-right', 'Bottom right']];
 let hudState = null;

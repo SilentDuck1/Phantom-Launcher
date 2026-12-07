@@ -557,7 +557,7 @@ module.exports = {
 // config/phantom-hud.json. The mod rereads that file every 2 seconds, so a running game
 // picks up changes right away.
 
-const HUD_MODULES = ['fps', 'coords', 'cps', 'keystrokes', 'armor', 'potions'];
+const HUD_MODULES = ['fps', 'coords', 'cps', 'keystrokes', 'armor', 'potions', 'ping', 'clock', 'speed', 'day'];
 const HUD_CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 const HUD_DEFAULT = {
   color: '#B69CFF',
@@ -569,6 +569,10 @@ const HUD_DEFAULT = {
     keystrokes: { on: false, corner: 'bottom-right' },
     armor: { on: false, corner: 'bottom-left' },
     potions: { on: false, corner: 'top-right' },
+    ping: { on: false, corner: 'top-left' },
+    clock: { on: false, corner: 'top-right' },
+    speed: { on: false, corner: 'top-left' },
+    day: { on: false, corner: 'top-right' },
   },
 };
 const hudFile = () => userFile('hud.json');

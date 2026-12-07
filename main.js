@@ -2,8 +2,9 @@ const { app, BrowserWindow, ipcMain, shell, Menu, Tray } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const net = require('net');
-const { ensureInstalled, prepare, launchGame, listWorlds, listVersions, listUserMods, addUserMod, setUserModEnabled, installForVersion, checkModUpdates, updateMods, isRunning, instanceDir, newerWorldVersion, MC_VERSION, PHANTOM_VERSIONS, isSetup, mcOf, listSetups, setupLabel } = require('./launcher');
+const { ensureInstalled, prepare, launchGame, listWorlds, listVersions, listUserMods, addUserMod, setUserModEnabled, installForVersion, checkModUpdates, updateMods, isRunning, anyRunning, instanceDir, newerWorldVersion, MC_VERSION, PHANTOM_VERSIONS, isSetup, mcOf, listSetups, setupLabel } = require('./launcher');
 const { getAuthorization, signIn, signOut, offlineAuth, uploadSkin } = require('./auth');
+const updater = require('./updater');
 const features = require('./features');
 
 // Launcher log: %APPDATA%phantom-launcherlogslauncher.log (the previous run is kept as
@@ -119,11 +120,18 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
     createWindow();
+    updater.start(send);
   });
 }
 app.on('window-all-closed', () => app.quit());
 
 const send = (channel, payload) => win && win.webContents.send(channel, payload);
+
+ipcMain.handle('update:get', () => updater.ready());
+ipcMain.handle('update:install', () => {
+  if (anyRunning()) throw new Error('Close Minecraft first, then update.');
+  updater.install();
+});
 
 ipcMain.handle('account:get', async () => {
   if (cachedName) return cachedName;
@@ -213,7 +221,7 @@ ipcMain.handle('modrinth:search', async (_event, { query, version, category, off
   const index = q ? 'relevance' : 'downloads';
   const url = `https://api.modrinth.com/v2/search?query=${encodeURIComponent(q)}`
     + `&facets=${encodeURIComponent(JSON.stringify(facets))}&index=${index}&limit=20&offset=${start}`;
-  const res = await fetch(url, { headers: { 'User-Agent': 'PhantomLauncher/0.1.1' } });
+  const res = await fetch(url, { headers: { 'User-Agent': 'PhantomLauncher/0.1.2' } });
   if (!res.ok) throw new Error(`Modrinth search failed (HTTP ${res.status}).`);
   const data = await res.json();
   const hits = data.hits
@@ -379,7 +387,7 @@ async function readCurrentSkin() {
   const auth = await getAuthorization();
   if (!auth) return null;
   const res = await fetch('https://api.minecraftservices.com/minecraft/profile', {
-    headers: { Authorization: `Bearer ${auth.access_token}`, 'User-Agent': 'PhantomLauncher/0.1.1' },
+    headers: { Authorization: `Bearer ${auth.access_token}`, 'User-Agent': 'PhantomLauncher/0.1.2' },
   });
   if (!res.ok) throw new Error(`Could not read your profile (HTTP ${res.status}).`);
   const profile = await res.json();

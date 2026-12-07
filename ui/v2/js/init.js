@@ -2,6 +2,16 @@
 // Events from the main process
 window.phantom.onStatus(toast);
 window.phantom.onAccount(showAccount);
+
+// A newer launcher from GitHub has downloaded in the background.
+function showUpdate(version) {
+  if (!version) return;
+  $('update-text').textContent = `Phantom ${version} is ready to install.`;
+  $('update-bar').hidden = false;
+}
+window.phantom.onUpdate(showUpdate);
+window.phantom.getUpdate().then(showUpdate);
+$('update-btn').addEventListener('click', () => window.phantom.installUpdate().catch(toast));
 window.phantom.getAccount().then((name) => showAccount(name));
 loadVersions().then(() => {
   loadRecentPanel();
