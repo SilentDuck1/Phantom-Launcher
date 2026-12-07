@@ -77,7 +77,7 @@ async function importModpack(buffer, send = () => {}) {
     throw new Error('Only Fabric modpacks work with Phantom. This one uses another mod loader.');
   }
   if (!PHANTOM_VERSIONS.includes(deps.minecraft)) {
-    throw new Error(`This pack is for Minecraft ${deps.minecraft}. Phantom supports ${PHANTOM_VERSIONS.join(' and ')}.`);
+    throw new Error(`This pack is for Minecraft ${deps.minecraft}. Phantom supports ${PHANTOM_VERSIONS.join(', ')}.`);
   }
   const files = (index.files || []).filter((f) => !(f.env && f.env.client === 'unsupported'));
   const name = String(index.name || 'Modpack').slice(0, 30);

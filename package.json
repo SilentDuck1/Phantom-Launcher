@@ -1,6 +1,6 @@
 {
   "name": "phantom-launcher",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Phantom launcher for Minecraft with Fabric and the Phantom client mod",
   "main": "main.js",
   "scripts": {

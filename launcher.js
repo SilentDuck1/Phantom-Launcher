@@ -17,7 +17,7 @@ const TAR = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.
 
 const MC_VERSION = '1.21.11';
 const FABRIC_LOADER = '0.20.1';
-const USER_AGENT = 'PhantomLauncher/0.1.0';
+const USER_AGENT = 'PhantomLauncher/0.1.1';
 
 // Game memory: a quarter of the PC's RAM, kept between 2 and 4 GB.
 // More than 4 GB doesn't make a mostly vanilla game faster, it only makes GC pauses longer.
@@ -45,7 +45,7 @@ Handler.prototype.getAssets = async function getAssetsOnce() {
 
 // Versions that have a Phantom build. Every other version launches as vanilla Minecraft.
 // Add a version here when its Phantom build is ready.
-const PHANTOM_VERSIONS = ['1.21.11', '1.21.1'];
+const PHANTOM_VERSIONS = ['26.2', '1.21.11', '1.21.1'];
 
 // Java major version each Minecraft version expects (matches Mojang's own requirements).
 // Examples: 1.16 uses Java 8, 1.17 uses 16, 1.18 to 1.20.4 use 17, 1.20.5 and newer use 21.
@@ -681,10 +681,11 @@ function newerWorldVersion(world, version) {
   return compareVersions(saved, version) === 1 ? saved : null;
 }
 
-// Quick-play arguments only exist in Minecraft 1.20 and newer.
+// Quick-play arguments only exist in Minecraft 1.20 and newer (and every 26.x and later).
 function supportsQuickPlay(version) {
   const m = /^1\.(\d+)/.exec(version);
-  return !!m && Number(m[1]) >= 20;
+  if (!m) return /^\d{2,}\./.test(version);
+  return Number(m[1]) >= 20;
 }
 
 // Minecraft's quick-play options: open a world or join a server straight from the launcher.

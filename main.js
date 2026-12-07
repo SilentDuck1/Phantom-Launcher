@@ -213,7 +213,7 @@ ipcMain.handle('modrinth:search', async (_event, { query, version, category, off
   const index = q ? 'relevance' : 'downloads';
   const url = `https://api.modrinth.com/v2/search?query=${encodeURIComponent(q)}`
     + `&facets=${encodeURIComponent(JSON.stringify(facets))}&index=${index}&limit=20&offset=${start}`;
-  const res = await fetch(url, { headers: { 'User-Agent': 'PhantomLauncher/0.1.0' } });
+  const res = await fetch(url, { headers: { 'User-Agent': 'PhantomLauncher/0.1.1' } });
   if (!res.ok) throw new Error(`Modrinth search failed (HTTP ${res.status}).`);
   const data = await res.json();
   const hits = data.hits
@@ -379,7 +379,7 @@ async function readCurrentSkin() {
   const auth = await getAuthorization();
   if (!auth) return null;
   const res = await fetch('https://api.minecraftservices.com/minecraft/profile', {
-    headers: { Authorization: `Bearer ${auth.access_token}`, 'User-Agent': 'PhantomLauncher/0.1.0' },
+    headers: { Authorization: `Bearer ${auth.access_token}`, 'User-Agent': 'PhantomLauncher/0.1.1' },
   });
   if (!res.ok) throw new Error(`Could not read your profile (HTTP ${res.status}).`);
   const profile = await res.json();
